@@ -320,3 +320,72 @@ async def create_checkout_session(request: Request):
         cancel_url="https://trawl-two.vercel.app?payment=cancelled",
     )
     return {"url": session.url}
+
+@app.post("/agent/check-staleness")
+def check_staleness(request: Request):
+    # Simple auth check
+    agent_key = request.headers.get("X-Agent-Key")
+    if agent_key != os.getenv("AGENT_KEY"):
+        return {"error": "unauthorized"}
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT barcode, species, fishing_method, origin_country, last_updated
+        FROM trawl_products
+        WHERE last_updated < NOW() - INTERVAL '90 days'
+        ORDER BY last_updated ASC
+        LIMIT 20
+    """)
+    rows = cur.fetchall()
+    conn.close()
+
+    if not rows:
+        return {"message": "No stale products found", "checked": 0, "refreshed": 0}
+
+    client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+    refreshed = 0
+
+    for row in rows:
+        barcode, species, fishing_method, origin_country, last_updated = row
+
+        # Ask Claude if data is likely stale
+        check = client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=100,
+            messages=[{
+                "role": "user",
+                "content": f"""Has the sustainability status of {species} caught by {fishing_method} from {origin_country} likely changed since {last_updated.strftime('%B %Y')}? Consider population assessments, fishing quota changes, or new certifications.
+
+Respond with ONLY: {{"stale": true or false, "reason": "one sentence"}}"""
+            }]
+        )
+
+        try:
+            check_result = json.loads(check.content[0].text.strip())
+        except:
+            continue
+
+        # Log to staleness table
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("""
+            INSERT INTO trawl_staleness_log (barcode, stale, reason)
+            VALUES (%s, %s, %s)
+        """, (barcode, check_result.get("stale"), check_result.get("reason")))
+        conn.commit()
+        conn.close()
+
+        # If stale, refresh the full analysis
+        if check_result.get("stale"):
+            product_info = lookup_barcode(barcode)
+            if product_info.get("product_name"):
+                analysis = analyze_with_claude(barcode, product_info)
+                cache_product(barcode, {**product_info, **analysis})
+                refreshed += 1
+
+    return {
+        "message": "Staleness check complete",
+        "checked": len(rows),
+        "refreshed": refreshed
+    }
