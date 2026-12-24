@@ -1,0 +1,209 @@
+"""Seed trawl_products from the USDA FoodData Central Branded Foods CSVs.
+
+Uses Claude's Message Batches API (about half the normal price).
+
+  python seed_from_usda.py prepare --data-dir ../usda/FoodData_Central_branded_food_csv_2026-10-29 [--limit 20]
+      Dry run: filters to seafood, dedupes by UPC, skips UPCs already in the DB,
+      and prints a sample plus a rough cost estimate. No API calls.
+
+  python seed_from_usda.py submit  --data-dir ... [--limit N]
+      Submits the batch and saves its id to batch_id.txt.
+
+  python seed_from_usda.py collect [--dry-run]
+      Checks the batch; when finished, writes results into trawl_products.
+      Existing rows are never overwritten (ON CONFLICT DO NOTHING).
+
+Needs ANTHROPIC_API_KEY and DATABASE_URL (backend/.env).
+"""
+import argparse, csv, json, os, sys, time
+
+csv.field_size_limit(10**9)
+MODEL = "claude-sonnet-4-6"
+BATCH_FILE = "batch_id.txt"
+SEAFOOD_WORDS = ("fish", "seafood")
+
+
+def load_candidates(data_dir):
+    """Latest branded_food row per UPC for seafood categories, plus product names."""
+    best = {}
+    with open(os.path.join(data_dir, "branded_food.csv"), newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            cat = (row.get("branded_food_category") or "").lower()
+            upc = (row.get("gtin_upc") or "").strip()
+            if not upc or not upc.isdigit() or not any(w in cat for w in SEAFOOD_WORDS):
+                continue
+            stamp = row.get("modified_date") or row.get("available_date") or ""
+            if upc not in best or stamp > best[upc]["_stamp"]:
+                row["_stamp"] = stamp
+                best[upc] = row
+    ids = {r["fdc_id"] for r in best.values()}
+    names = {}
+    with open(os.path.join(data_dir, "food.csv"), newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["fdc_id"] in ids:
+                names[row["fdc_id"]] = row.get("description", "")
+    out = []
+    for upc, r in best.items():
+        out.append({
+            "upc": upc,
+            "name": names.get(r["fdc_id"], ""),
+            "brand": (r.get("brand_name") or r.get("brand_owner") or "").strip(),
+            "owner": (r.get("brand_owner") or "").strip(),
+            "category": r.get("branded_food_category", ""),
+            "ingredients": (r.get("ingredients") or "")[:1500],
+        })
+    return out
+
+
+def existing_barcodes():
+    import psycopg2
+    conn = psycopg2.connect(os.getenv("DATABASE_URL"))
+    cur = conn.cursor()
+    cur.execute("SELECT barcode FROM trawl_products")
+    have = {r[0] for r in cur.fetchall()}
+    conn.close()
+    return have
+
+
+def variants(upc):
+    """Scanners may report UPC-A (12) or EAN-13 (leading 0); store both forms."""
+    core = upc.lstrip("0")
+    forms = {upc}
+    if len(core) <= 12:
+        forms.add(core.zfill(12))
+        forms.add(core.zfill(13))
+    return forms
+
+
+def prompt_for(p):
+    return f"""You are a seafood sustainability expert. Assess this grocery product from the USDA branded foods database. You only have the product name, brand and ingredients, so be conservative: do not invent specifics the data cannot support.
+
+- Name: {p['name']}
+- Brand: {p['brand']} (owner: {p['owner']})
+- Category: {p['category']}
+- Ingredients: {p['ingredients']}
+
+Respond with ONLY a JSON object, no markdown:
+{{
+  "is_seafood": true or false (false if the main ingredient is not fish or shellfish),
+  "species": "common name of the species",
+  "origin_country": "country or region of origin, or 'Unknown' if the data does not say",
+  "fishing_method": "most likely method (e.g. purse seine, longline, trawl, pole and line, farmed), or 'Unknown'",
+  "sustainability_score": "A, B, C, D, or F",
+  "environmental_impact": "3-4 sentence plain English assessment",
+  "certifications": "certifications named in the data or well known for this brand, otherwise 'None known'",
+  "confidence": "medium or low (never high: this is inferred from a label text only)"
+}}"""
+
+
+def cmd_prepare(args, submit=False):
+    cands = load_candidates(args.data_dir)
+    try:
+        have = existing_barcodes()
+    except Exception as e:
+        print(f"(could not read DB, not skipping existing rows: {e})")
+        have = set()
+    todo = [c for c in cands if not (variants(c["upc"]) & have)]
+    if args.limit:
+        todo = todo[: args.limit]
+    est_in = sum(len(prompt_for(c)) for c in todo) / 4
+    est_out = 300 * len(todo)
+    cost = (est_in * 3 + est_out * 15) / 1e6 * 0.5  # Sonnet list price x 50% batch discount
+    print(f"{len(cands):,} seafood UPCs in USDA, {len(todo):,} not yet in the DB")
+    print(f"Rough batch cost: ~${cost:,.2f} (estimate; check current pricing)")
+    for c in todo[:3]:
+        print(" sample:", c["upc"], "|", c["name"], "|", c["brand"])
+    if not submit:
+        return
+    import anthropic
+    client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+    reqs = [{
+        "custom_id": c["upc"],
+        "params": {"model": MODEL, "max_tokens": 700,
+                   "messages": [{"role": "user", "content": prompt_for(c)}]},
+    } for c in todo]
+    batch = client.messages.batches.create(requests=reqs)
+    with open(BATCH_FILE, "w") as f:
+        f.write(batch.id)
+    meta = {c["upc"]: {"name": c["name"], "brand": c["brand"]} for c in todo}
+    with open("batch_meta.json", "w") as f:
+        json.dump(meta, f)
+    print(f"Submitted batch {batch.id} ({len(reqs):,} requests). Run `collect` later.")
+
+
+def parse_json(text):
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("```")[1]
+        if text.startswith("json"):
+            text = text[4:]
+    return json.loads(text.strip())
+
+
+def cmd_collect(args):
+    import anthropic, psycopg2
+    client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+    batch_id = open(BATCH_FILE).read().strip()
+    meta = json.load(open("batch_meta.json"))
+    batch = client.messages.batches.retrieve(batch_id)
+    if batch.processing_status != "ended":
+        print(f"Batch {batch_id} still {batch.processing_status}: {batch.request_counts}")
+        return
+    conn = psycopg2.connect(os.getenv("DATABASE_URL"))
+    cur = conn.cursor()
+    ok = skipped = failed = 0
+    for res in client.messages.batches.results(batch_id):
+        upc = res.custom_id
+        if res.result.type != "succeeded":
+            failed += 1
+            continue
+        try:
+            d = parse_json(res.result.message.content[0].text)
+        except Exception:
+            failed += 1
+            continue
+        if not d.get("is_seafood", True):
+            skipped += 1
+            continue
+        m = meta.get(upc, {})
+        if args.dry_run:
+            ok += 1
+            continue
+        for code in variants(upc):
+            cur.execute("""
+                INSERT INTO trawl_products (barcode, product_name, brand, species, origin_country,
+                    fishing_method, sustainability_score, environmental_impact, certifications, confidence)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (barcode) DO NOTHING
+            """, (code, m.get("name"), m.get("brand"), d.get("species"), d.get("origin_country"),
+                  d.get("fishing_method"), d.get("sustainability_score"),
+                  d.get("environmental_impact"), d.get("certifications"), d.get("confidence")))
+        ok += 1
+    if not args.dry_run:
+        conn.commit()
+    conn.close()
+    print(f"inserted {ok:,}, non-seafood skipped {skipped:,}, failed {failed:,}"
+          + (" (dry run, nothing written)" if args.dry_run else ""))
+
+
+if __name__ == "__main__":
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("prepare", "submit"):
+        p = sub.add_parser(name)
+        p.add_argument("--data-dir", required=True)
+        p.add_argument("--limit", type=int)
+    c = sub.add_parser("collect")
+    c.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    if a.cmd == "prepare":
+        cmd_prepare(a)
+    elif a.cmd == "submit":
+        cmd_prepare(a, submit=True)
+    else:
+        cmd_collect(a)

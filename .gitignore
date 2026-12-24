@@ -3,3 +3,6 @@ __pycache__
 *.pyc
 node_modules
 frontend/build
+usda/
+backend/batch_id.txt
+backend/batch_meta.json
