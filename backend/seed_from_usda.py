@@ -9,6 +9,9 @@ Uses Claude's Message Batches API (about half the normal price).
   python seed_from_usda.py submit  --data-dir ... [--limit N]
       Submits the batch and saves its id to batch_id.txt.
 
+  python seed_from_usda.py status [--watch]
+      Shows how far along the batch is (counts + progress bar).
+
   python seed_from_usda.py collect [--dry-run]
       Checks the batch; when finished, writes results into trawl_products.
       Existing rows are never overwritten (ON CONFLICT DO NOTHING).
@@ -144,6 +147,28 @@ def parse_json(text):
     return json.loads(text.strip())
 
 
+def cmd_status(args):
+    import anthropic
+    client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+    batch_id = open(BATCH_FILE).read().strip()
+    while True:
+        b = client.messages.batches.retrieve(batch_id)
+        c = b.request_counts
+        done = c.succeeded + c.errored + c.canceled + c.expired
+        total = done + c.processing
+        pct = 100 * done / total if total else 0
+        bar = "#" * int(pct / 5) + "-" * (20 - int(pct / 5))
+        print(f"[{bar}] {pct:5.1f}%  {done:,}/{total:,} done | ok {c.succeeded:,} "
+              f"errored {c.errored:,} canceled {c.canceled:,} expired {c.expired:,} | {b.processing_status}")
+        if b.processing_status == "ended":
+            print("Finished. Run: python3 seed_from_usda.py collect --dry-run")
+            return
+        if not args.watch:
+            print(f"Started {b.created_at:%Y-%m-%d %H:%M} UTC; expires {b.expires_at:%Y-%m-%d %H:%M} UTC")
+            return
+        time.sleep(30)
+
+
 def cmd_collect(args):
     import anthropic, psycopg2
     client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
@@ -204,6 +229,8 @@ if __name__ == "__main__":
         p.add_argument("--limit", type=int)
         p.add_argument("--max-cost", type=float, default=30.0,
                        help="refuse to submit if the estimated cost is higher (USD)")
+    st = sub.add_parser("status")
+    st.add_argument("--watch", action="store_true", help="refresh every 30s until finished")
     c = sub.add_parser("collect")
     c.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -211,5 +238,7 @@ if __name__ == "__main__":
         cmd_prepare(a)
     elif a.cmd == "submit":
         cmd_prepare(a, submit=True)
+    elif a.cmd == "status":
+        cmd_status(a)
     else:
         cmd_collect(a)
