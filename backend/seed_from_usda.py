@@ -115,6 +115,10 @@ def cmd_prepare(args, submit=False):
         print(" sample:", c["upc"], "|", c["name"], "|", c["brand"])
     if not submit:
         return
+    if cost > args.max_cost:
+        print(f"ABORTED: estimate ${cost:,.2f} exceeds --max-cost ${args.max_cost:,.2f}. "
+              "Raise --max-cost or use --limit.")
+        sys.exit(1)
     import anthropic
     client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
     reqs = [{
@@ -198,6 +202,8 @@ if __name__ == "__main__":
         p = sub.add_parser(name)
         p.add_argument("--data-dir", required=True)
         p.add_argument("--limit", type=int)
+        p.add_argument("--max-cost", type=float, default=30.0,
+                       help="refuse to submit if the estimated cost is higher (USD)")
     c = sub.add_parser("collect")
     c.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
