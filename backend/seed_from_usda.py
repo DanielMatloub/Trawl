@@ -171,6 +171,7 @@ def cmd_status(args):
 
 def cmd_collect(args):
     import anthropic, psycopg2
+    from psycopg2.extras import execute_values
     client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
     batch_id = open(BATCH_FILE).read().strip()
     meta = json.load(open("batch_meta.json"))
@@ -178,9 +179,9 @@ def cmd_collect(args):
     if batch.processing_status != "ended":
         print(f"Batch {batch_id} still {batch.processing_status}: {batch.request_counts}")
         return
-    conn = psycopg2.connect(os.getenv("DATABASE_URL"))
-    cur = conn.cursor()
-    ok = skipped = failed = 0
+    # 1) read every result first, so no DB connection sits idle while streaming
+    rows = []
+    skipped = failed = 0
     for res in client.messages.batches.results(batch_id):
         upc = res.custom_id
         if res.result.type != "succeeded":
@@ -195,24 +196,38 @@ def cmd_collect(args):
             skipped += 1
             continue
         m = meta.get(upc, {})
-        if args.dry_run:
-            ok += 1
-            continue
         for code in variants(upc):
-            cur.execute("""
-                INSERT INTO trawl_products (barcode, product_name, brand, species, origin_country,
-                    fishing_method, sustainability_score, environmental_impact, certifications, confidence)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (barcode) DO NOTHING
-            """, (code, m.get("name"), m.get("brand"), d.get("species"), d.get("origin_country"),
-                  d.get("fishing_method"), d.get("sustainability_score"),
-                  d.get("environmental_impact"), d.get("certifications"), d.get("confidence")))
-        ok += 1
-    if not args.dry_run:
-        conn.commit()
-    conn.close()
-    print(f"inserted {ok:,}, non-seafood skipped {skipped:,}, failed {failed:,}"
-          + (" (dry run, nothing written)" if args.dry_run else ""))
+            rows.append((code, m.get("name"), m.get("brand"), d.get("species"),
+                         d.get("origin_country"), d.get("fishing_method"),
+                         d.get("sustainability_score"), d.get("environmental_impact"),
+                         d.get("certifications"), d.get("confidence")))
+    print(f"parsed {len(rows):,} rows; non-seafood skipped {skipped:,}, failed {failed:,}")
+    if args.dry_run:
+        print("(dry run, nothing written)")
+        return
+    # 2) write in small chunks, each on a fresh connection, committing as we go
+    sql = """INSERT INTO trawl_products (barcode, product_name, brand, species, origin_country,
+                 fishing_method, sustainability_score, environmental_impact, certifications, confidence)
+             VALUES %s ON CONFLICT (barcode) DO NOTHING"""
+    CHUNK = 300
+    for i in range(0, len(rows), CHUNK):
+        chunk = rows[i:i + CHUNK]
+        for attempt in range(3):
+            try:
+                conn = psycopg2.connect(os.getenv("DATABASE_URL"), connect_timeout=15)
+                cur = conn.cursor()
+                execute_values(cur, sql, chunk)
+                conn.commit()
+                conn.close()
+                break
+            except psycopg2.OperationalError as e:
+                print(f"  chunk {i}: retry {attempt + 1} ({str(e).splitlines()[0]})")
+                time.sleep(2)
+        else:
+            print(f"Stopped at row {i:,}. Safe to re-run collect: finished chunks are kept.")
+            return
+        print(f"  wrote {min(i + CHUNK, len(rows)):,}/{len(rows):,}")
+    print("done")
 
 
 if __name__ == "__main__":
