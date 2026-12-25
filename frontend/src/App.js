@@ -56,7 +56,15 @@ function initDevKey() {
   }
 }
 const DEV_KEY = initDevKey();
-const devHeaders = DEV_KEY ? { "x-dev-key": DEV_KEY } : {};
+const UNLOCK_STORAGE = "trawl_unlock_token";
+function getAuthHeaders() {
+  const h = DEV_KEY ? { "x-dev-key": DEV_KEY } : {};
+  try {
+    const t = localStorage.getItem(UNLOCK_STORAGE);
+    if (t) h["x-unlock-token"] = t;
+  } catch (e) {}
+  return h;
+}
 
 const HISTORY_KEY = "trawl_history_v1";
 function loadHistory() {
@@ -103,6 +111,7 @@ export default function App() {
   const [torchOn, setTorchOn] = useState(false);
   const [shareMsg, setShareMsg] = useState("");
   const [history, setHistory] = useState(loadHistory);
+  const [banner, setBanner] = useState("");
   const [showReport, setShowReport] = useState(false);
   const [reportReason, setReportReason] = useState(null);
   const [reportNote, setReportNote] = useState("");
@@ -110,6 +119,39 @@ export default function App() {
   const videoRef = useRef(null);
   const audioRef = useRef(null);
   const busyRef = useRef(false);
+
+  useEffect(() => {
+    // Returning from Stripe Checkout: verify the payment and save the unlock token.
+    try {
+      const url = new URL(window.location.href);
+      const pay = url.searchParams.get("payment");
+      if (!pay) return;
+      const sid = url.searchParams.get("session_id");
+      url.searchParams.delete("payment");
+      url.searchParams.delete("session_id");
+      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      if (pay === "cancelled") {
+        setBanner("Checkout cancelled. You haven't been charged.");
+      } else if (pay === "success" && sid) {
+        setBanner("Confirming your payment…");
+        fetch(`${API}/claim-session`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: sid })
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d.token) {
+              try { localStorage.setItem(UNLOCK_STORAGE, d.token); } catch (e) {}
+              setBanner("You're unlocked. Enjoy unlimited scans.");
+            } else {
+              setBanner("We couldn't confirm your payment. If you were charged, email us and we'll sort it out.");
+            }
+          })
+          .catch(() => setBanner("We couldn't confirm your payment. Please reload this page."));
+      }
+    } catch (e) {}
+  }, []);
 
   useEffect(() => {
     if (!scanning) return;
@@ -236,7 +278,7 @@ export default function App() {
     setLastBarcode(barcode);
 
     try {
-      const res = await fetch(`${API}/scan/${barcode}`, { headers: devHeaders });
+      const res = await fetch(`${API}/scan/${barcode}`, { headers: getAuthHeaders() });
       const data = await res.json();
       if (data.error === "not_found") {
         setLabelMode(true);
@@ -265,7 +307,7 @@ export default function App() {
       try {
         const res = await fetch(`${API}/scan-label`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", ...devHeaders },
+          headers: { "Content-Type": "application/json", ...getAuthHeaders() },
           body: JSON.stringify({ barcode: lastBarcode, image: base64 })
         });
         const data = await res.json();
@@ -336,6 +378,11 @@ export default function App() {
   return (
     <div style={{ height: "100vh", background: cameraOn ? "#000" : "#f4f8fb", fontFamily: FONT, color: INK, display: "flex", flexDirection: "column", position: "relative", overflow: "hidden" }}>
       <style>{GLOBAL_CSS}</style>
+      {banner && (
+        <div onClick={() => setBanner("")} style={{ position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: INK, color: "#fff", fontSize: "14px", padding: "10px 16px", borderRadius: "12px", maxWidth: "88%", textAlign: "center", boxShadow: "0 6px 20px rgba(0,0,0,0.25)" }}>
+          {banner}
+        </div>
+      )}
       {DEV_KEY && (
         <div style={{ position: "fixed", left: 10, bottom: 10, zIndex: 50, background: "#111", color: "#fff", fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", padding: "4px 8px", borderRadius: "6px", opacity: 0.85 }}>
           DEV
@@ -583,7 +630,7 @@ export default function App() {
                 </div>
               )}
 
-              {result.scans_remaining !== undefined && result.scans_remaining <= 3 && (
+              {result.scans_remaining != null && result.scans_remaining <= 3 && (
                 <p style={{ color: MUTED, fontSize: "13px", margin: "0 0 12px" }}>
                   {result.scans_remaining} free {result.scans_remaining === 1 ? "scan" : "scans"} remaining today.
                 </p>

@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 import os
 import json
 import hmac
+import secrets
 from grading import build_result, FACT_FIELDS
 from datetime import date
 
@@ -27,6 +28,30 @@ def is_dev(request: Request) -> bool:
     """True when the request carries the secret developer key (skips scan limits)."""
     sent = request.headers.get("x-dev-key", "")
     return bool(DEV_KEY) and hmac.compare_digest(sent, DEV_KEY)
+
+
+def is_unlocked(request: Request) -> bool:
+    """True when the request carries a valid unlock token from a completed $5 purchase."""
+    token = request.headers.get("x-unlock-token", "")
+    if not token or len(token) > 100:
+        return False
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM trawl_unlocks WHERE token = %s", (token,))
+        ok = cur.fetchone() is not None
+        conn.close()
+        return ok
+    except Exception as e:
+        print(f"unlock check error: {e}")
+        return False
+
+
+def remaining_for(request: Request, scan_count: int):
+    """Free scans left today, or None when the caller has unlimited scans."""
+    if is_dev(request) or is_unlocked(request):
+        return None
+    return FREE_LIMIT - scan_count - 1
 
 
 MAX_IMAGE_B64 = 8_000_000  # ~6 MB photo
@@ -58,6 +83,14 @@ def ensure_schema():
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified_source TEXT")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS last_checked TIMESTAMPTZ")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS grade_note TEXT")
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS trawl_unlocks (
+                token TEXT PRIMARY KEY,
+                session_id TEXT UNIQUE NOT NULL,
+                email TEXT,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        """)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS trawl_reports (
                 id SERIAL PRIMARY KEY,
@@ -256,7 +289,7 @@ def scan_barcode(barcode: str, request: Request):
     scan_count, last_reset, paid = get_ip_usage(ip)
     if last_reset < date.today():
         scan_count = 0
-    if scan_count >= FREE_LIMIT and not paid and not is_dev(request):
+    if scan_count >= FREE_LIMIT and not paid and not is_dev(request) and not is_unlocked(request):
         return {
             "error": "limit_reached",
             "message": f"You've used all {FREE_LIMIT} free scans today. Unlock unlimited for $5."
@@ -280,7 +313,7 @@ def scan_barcode(barcode: str, request: Request):
             "verified_source": cached[11],
             "grade_note": cached[12],
             "cached": True,
-            "scans_remaining": FREE_LIMIT - scan_count - 1
+            "scans_remaining": remaining_for(request, scan_count)
         }
 
     product_info = lookup_barcode(barcode)
@@ -301,7 +334,7 @@ def scan_barcode(barcode: str, request: Request):
     return {
         **merged,
         "cached": False,
-        "scans_remaining": FREE_LIMIT - scan_count - 1
+        "scans_remaining": remaining_for(request, scan_count)
     }
 
 class LabelScanRequest(BaseModel):
@@ -315,7 +348,7 @@ def scan_label(req: LabelScanRequest, request: Request):
     scan_count, last_reset, paid = get_ip_usage(ip)
     if last_reset < date.today():
         scan_count = 0
-    if scan_count >= FREE_LIMIT and not paid and not is_dev(request):
+    if scan_count >= FREE_LIMIT and not paid and not is_dev(request) and not is_unlocked(request):
         return {
             "error": "limit_reached",
             "message": f"You've used all {FREE_LIMIT} free scans today. Unlock unlimited for $5."
@@ -343,7 +376,7 @@ def scan_label(req: LabelScanRequest, request: Request):
     return {
         **analysis,
         "cached": False,
-        "scans_remaining": FREE_LIMIT - scan_count - 1
+        "scans_remaining": remaining_for(request, scan_count)
     }
 
 REPORT_REASONS = {"wrong_species", "wrong_method_origin", "rating_off", "not_seafood", "other"}
@@ -372,6 +405,9 @@ def report_problem(req: ReportRequest, request: Request):
     conn.close()
     return {"ok": True}
 
+SITE_URL = os.getenv("SITE_URL", "https://trawl-two.vercel.app")
+
+
 @app.post("/create-checkout-session")
 def create_checkout_session(request: Request):
     session = stripe.checkout.Session.create(
@@ -379,16 +415,76 @@ def create_checkout_session(request: Request):
         line_items=[{
             "price_data": {
                 "currency": "usd",
-                "product_data": {"name": "Trawl — Unlimited Scans"},
+                "product_data": {"name": "Trawl: Unlimited Scans"},
                 "unit_amount": 500,
             },
             "quantity": 1,
         }],
         mode="payment",
-        success_url="https://trawl-two.vercel.app?payment=success",
-        cancel_url="https://trawl-two.vercel.app?payment=cancelled",
+        success_url=f"{SITE_URL}?payment=success&session_id={{CHECKOUT_SESSION_ID}}",
+        cancel_url=f"{SITE_URL}?payment=cancelled",
     )
     return {"url": session.url}
+
+
+def issue_unlock(session_id: str, email):
+    """One unlock token per paid checkout session (safe to call twice)."""
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT token FROM trawl_unlocks WHERE session_id = %s", (session_id,))
+    row = cur.fetchone()
+    if row:
+        conn.close()
+        return row[0]
+    token = secrets.token_urlsafe(32)
+    cur.execute(
+        "INSERT INTO trawl_unlocks (token, session_id, email) VALUES (%s, %s, %s) ON CONFLICT (session_id) DO NOTHING",
+        (token, session_id, email),
+    )
+    conn.commit()
+    cur.execute("SELECT token FROM trawl_unlocks WHERE session_id = %s", (session_id,))
+    token = cur.fetchone()[0]
+    conn.close()
+    return token
+
+
+class ClaimRequest(BaseModel):
+    session_id: str
+
+
+@app.post("/claim-session")
+def claim_session(req: ClaimRequest):
+    """Called by the app after Stripe sends the buyer back. Verifies payment with Stripe."""
+    sid = req.session_id.strip()
+    if not sid.startswith("cs_") or len(sid) > 200:
+        return {"error": "invalid", "message": "That payment link isn't valid."}
+    try:
+        session = stripe.checkout.Session.retrieve(sid)
+    except Exception as e:
+        print(f"claim retrieve error: {e}")
+        return {"error": "invalid", "message": "We couldn't verify that payment."}
+    if session.get("payment_status") != "paid":
+        return {"error": "unpaid", "message": "That payment hasn't gone through."}
+    email = (session.get("customer_details") or {}).get("email")
+    return {"token": issue_unlock(sid, email)}
+
+
+@app.post("/stripe-webhook")
+async def stripe_webhook(request: Request):
+    """Backup path: records the purchase even if the buyer closes the tab before returning."""
+    secret = os.getenv("STRIPE_WEBHOOK_SECRET")
+    if not secret:
+        return {"error": "not_configured"}
+    payload = await request.body()
+    try:
+        event = stripe.Webhook.construct_event(payload, request.headers.get("stripe-signature", ""), secret)
+    except Exception:
+        return {"error": "bad_signature"}
+    if event["type"] == "checkout.session.completed":
+        s = event["data"]["object"]
+        if s.get("payment_status") == "paid":
+            issue_unlock(s["id"], (s.get("customer_details") or {}).get("email"))
+    return {"ok": True}
 
 @app.post("/agent/check-staleness")
 def check_staleness(request: Request):
