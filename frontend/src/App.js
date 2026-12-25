@@ -21,15 +21,22 @@ const GLOBAL_CSS = `
   .trawl-rise { animation: trawl-rise .28s ease-out; }
   .trawl-btn { transition: transform .08s ease, opacity .15s ease; }
   .trawl-btn:active { transform: scale(0.98); opacity: .92; }
+  @keyframes trawl-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes trawl-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+  @keyframes trawl-scan { 0%,100% { top: 8%; } 50% { top: 88%; } }
+  .trawl-fade { animation: trawl-fade .22s ease-out; }
+  .trawl-skel { background: linear-gradient(90deg, #e9eff3 0%, #f6f9fb 50%, #e9eff3 100%); background-size: 800px 100%; animation: trawl-shimmer 1.4s linear infinite; border-radius: 12px; }
+  .trawl-scanline { animation: trawl-scan 2.2s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .trawl-rise, .trawl-fade, .trawl-skel, .trawl-scanline { animation: none; } }
 `;
 
 const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
 
 function Logo({ size = 28, color = ACCENT }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 6 L29 16 L4 26 Z" />
-      <path d="M12 9.1 V22.9 M20 12.2 V19.8" />
+      <path d="M4 12 L21.5 19 M4 18 L14 22 M4 20 L21.5 13 M4 14 L14 10" />
     </svg>
   );
 }
@@ -58,6 +65,7 @@ export default function App() {
   const [reportNote, setReportNote] = useState("");
   const [reportState, setReportState] = useState("idle"); // idle | sending | done | error
   const videoRef = useRef(null);
+  const audioRef = useRef(null);
 
   useEffect(() => {
     if (!scanning) return;
@@ -74,8 +82,39 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanning]);
 
+  function ensureAudio() {
+    try {
+      if (!audioRef.current) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioRef.current = new AC();
+      }
+      if (audioRef.current && audioRef.current.state === "suspended") audioRef.current.resume();
+    } catch (e) {}
+  }
+
+  function scanFeedback() {
+    try {
+      if (navigator.vibrate) navigator.vibrate(40);
+      const ctx = audioRef.current;
+      if (ctx) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start();
+        o.stop(ctx.currentTime + 0.15);
+      }
+    } catch (e) {}
+  }
+
   async function handleBarcode(barcode) {
     if (loading) return;
+    scanFeedback();
     setScanning(false);
     setLoading(true);
     setResult(null);
@@ -206,7 +245,7 @@ export default function App() {
             Scan a barcode to learn how it was caught and what that means for marine life.
           </p>
           <div style={{ width: "100%", maxWidth: "320px" }}>
-            <button className="trawl-btn" onClick={() => setScanning(true)} style={primaryBtn}>Scan a barcode</button>
+            <button className="trawl-btn" onClick={() => { ensureAudio(); setScanning(true); }} style={primaryBtn}>Scan a barcode</button>
           </div>
           <p style={{ position: "absolute", bottom: "22px", left: 0, right: 0, color: "#8a99a5", fontSize: "12px", margin: 0 }}>
             Ratings are estimates based on product data.
@@ -216,11 +255,12 @@ export default function App() {
 
       {/* Viewfinder */}
       {scanning && (
-        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 5, background: "rgba(0,0,0,0.25)" }}>
+        <div className="trawl-fade" style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 5, background: "rgba(0,0,0,0.25)" }}>
           <div style={{ width: "260px", height: "170px", position: "relative" }}>
             {[["top", "left"], ["top", "right"], ["bottom", "left"], ["bottom", "right"]].map(([v, h], i) => (
               <div key={i} style={{ position: "absolute", [v]: 0, [h]: 0, width: "30px", height: "30px", borderTop: v === "top" ? "4px solid #fff" : "none", borderBottom: v === "bottom" ? "4px solid #fff" : "none", borderLeft: h === "left" ? "4px solid #fff" : "none", borderRight: h === "right" ? "4px solid #fff" : "none", borderRadius: v === "top" && h === "left" ? "10px 0 0 0" : v === "top" ? "0 10px 0 0" : h === "left" ? "0 0 0 10px" : "0 0 10px 0" }} />
             ))}
+            <div className="trawl-scanline" style={{ position: "absolute", left: "8px", right: "8px", height: "2px", background: "rgba(255,255,255,0.9)", borderRadius: "2px", boxShadow: "0 0 8px rgba(255,255,255,0.8)" }} />
           </div>
           <p style={{ color: "#fff", fontSize: "15px", marginTop: "26px", textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>Point at a seafood barcode</p>
           <button className="trawl-btn" onClick={() => setScanning(false)} style={{ marginTop: "14px", background: "rgba(255,255,255,0.92)", color: INK, border: "none", padding: "11px 24px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>
@@ -229,13 +269,27 @@ export default function App() {
         </div>
       )}
 
-      {/* Loading */}
+      {/* Loading: skeleton of the result sheet */}
       {loading && (
-        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 15, background: "rgba(244,248,251,0.94)" }}>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ width: "44px", height: "44px", border: `4px solid ${LINE}`, borderTopColor: ACCENT, borderRadius: "50%", animation: "trawl-spin 0.8s linear infinite", margin: "0 auto 18px" }} />
-            <div style={{ fontSize: "17px", fontWeight: 700, marginBottom: "4px" }}>Checking ocean impact</div>
-            <div style={{ color: MUTED, fontSize: "14px" }}>Looking up how it was caught</div>
+        <div className="trawl-fade" style={{ position: "absolute", inset: 0, zIndex: 15, background: "#f4f8fb", display: "flex", flexDirection: "column" }}>
+          <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", paddingTop: "40px" }}>
+            <div style={{ textAlign: "center" }} role="status" aria-live="polite">
+              <div style={{ fontSize: "17px", fontWeight: 700, marginBottom: "4px" }}>Checking ocean impact</div>
+              <div style={{ color: MUTED, fontSize: "14px" }}>Looking up how it was caught</div>
+            </div>
+          </div>
+          <div aria-hidden="true" style={{ background: "#fff", borderRadius: "26px 26px 0 0", padding: "14px 20px calc(24px + env(safe-area-inset-bottom))", boxShadow: "0 -10px 40px rgba(16,34,46,0.08)" }}>
+            <div style={{ width: "40px", height: "4px", background: LINE, borderRadius: "2px", margin: "0 auto 18px" }} />
+            <div className="trawl-skel" style={{ height: "112px", borderRadius: "18px", marginBottom: "14px" }} />
+            <div className="trawl-skel" style={{ height: "70px", borderRadius: "16px", marginBottom: "10px" }} />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "18px" }}>
+              <div className="trawl-skel" style={{ height: "56px" }} />
+              <div className="trawl-skel" style={{ height: "56px" }} />
+            </div>
+            <div className="trawl-skel" style={{ height: "14px", width: "100%", marginBottom: "10px" }} />
+            <div className="trawl-skel" style={{ height: "14px", width: "92%", marginBottom: "10px" }} />
+            <div className="trawl-skel" style={{ height: "14px", width: "68%", marginBottom: "22px" }} />
+            <div className="trawl-skel" style={{ height: "52px", borderRadius: "14px" }} />
           </div>
         </div>
       )}
