@@ -1,0 +1,100 @@
+upc,name,grade,points,species,method,origin,status,farmed,note
+045425181279,CRAB CAKES,C,40,"Crab (species unspecified), Alaskan Pollock, Whiting",wild_unknown,Unknown,unknown,wild,"typical method, not stated on label"
+099482411800,"SCOTTISH STYLE COLD SMOKED ATLANTIC SALMON, S",C,36,Atlantic Salmon,farmed_net_pen,Unknown,moderate,farmed,
+041224182240,"ROLAND, ROLLED FILLETS OF ANCHOVIES",C,46,Anchovy,purse_seine,Unknown,moderate,wild,
+746167680333,RAW SHELL-ON EASY PEEL SHRIMP IQF,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+90075391031943,HERRING WHOLE ROUND,C,46,Herring (Atlantic or Pacific),wild_unknown,Unknown,moderate,wild,"typical method, not stated on label"
+813135021433,RAW SHRIMP PEELED & DEVEINED TAIL ON,D,28,Whiteleg shrimp (Pacific white shrimp),farmed_shrimp,Unknown,moderate,farmed,
+072700100830,WHITEFISH & PIKE,D,33,Whitefish and Pike,unknown,Unknown,unknown,unknown,
+094922475275,"HAND-BREADED STYLE CATFISH NUGGETS, HAND-BREA",C,40,Channel catfish,farmed_certified_finfish,United States,moderate,farmed,"typical method, not stated on label"
+00075391059067,CO THRESHER SHARK PORTION,F,15,Thresher Shark,longline,Unknown,vulnerable,wild,species override
+037071109097,CEDAR PLANKED ATLANTIC SALMON,C,36,Atlantic Salmon,farmed_net_pen,Unknown,moderate,farmed,
+850068006137,CATFISH WITH CAJUN CREME,D,30,Catfish,unknown,Unknown,unknown,unknown,"typical method, not stated on label"
+00075391021293,RET BAG V/P POLLOCK FILL,B,57,Pollock (Alaska Pollock),wild_unknown,Unknown,healthy,wild,"typical method, not stated on label"
+8410111852207,"ISABEL, OCTOPUS IN VEGETABLE OIL",D,33,Octopus,wild_unknown,Unknown,unknown,wild,
+0071140007006,FANCY SMOKED IN SUNFLOWER OIL BABY CLAMS,D,33,Baby clams,unknown,Unknown,unknown,unknown,
+853197004616,TOPPED WITH CHIPOTLE & LIME WILD PACIFIC ROCK,D,33,Pacific Rockfish,wild_unknown,Pacific Ocean (region unspecified),moderate,wild,
+851420005294,LOBSTER TAIL,C,53,Lobster,pole_line_troll_trap,Unknown,moderate,wild,
+021130127566,"SMOKED RAINBOW TROUT, SMOKED",D,33,Rainbow Trout,unknown,Unknown,unknown,unknown,
+029714171400,WILD CAUGHT HALIBUT PREMIUM SKINLESS & BONELE,C,50,Pacific Halibut,wild_unknown,Unknown,healthy,wild,"typical method, not stated on label"
+035493015071,PAN SEARED GARLIC & HERB WILD CAUGHT FLOUNDER,D,33,Flounder,wild_unknown,Unknown,unknown,wild,
+074027167671,SMOKED PEPPERED HERRING FILLETS IN NATURAL JU,C,46,Atlantic herring,wild_unknown,Unknown,moderate,wild,"typical method, not stated on label"
+034507000126,COPPER RIVER SOCKEYE SMOKED SALMON,B,65,Sockeye Salmon,wild_unknown,United States (Alaska),healthy,wild,"typical method, not stated on label"
+074027031880,MACKEREL FILLET,D,33,Mackerel,wild_unknown,Unknown,unknown,wild,
+688267145094,LARGE RAW SHRIMP,D,28,Shrimp,farmed_shrimp,Unknown,moderate,farmed,
+00075391953266,3/4 OZ CAN LOBSTER TAILS,C,53,Lobster,pole_line_troll_trap,Unknown,unknown,wild,
+028029181487,SKINLESS/BONELESS HADDOCK FILLETS,D,33,Haddock,wild_unknown,Unknown,moderate,wild,
+665649620707,"TERIYAKI SALMON, PRE-SEASONED ATLANTIC SALMON",C,36,Atlantic Salmon,farmed_net_pen,Unknown,moderate,farmed,
+9415022033638,Sealord Tuna Spreadables Smokey Mayonnaise 90,N/A,,Tuna,unknown,Unknown,unknown,wild,limited data
+00075391024539,7 OZ COD LOINS,D,15,Cod,unknown,Unknown,vulnerable,unknown,
+742893000063,CUTTLEFISH (PIECES) IN INK,D,33,Cuttlefish,unknown,Unknown,unknown,unknown,
+078742126760,"CATFISH NUGGETS, CATFISH",D,30,Channel Catfish (likely),farmed_unknown,Unknown,moderate,farmed,"typical method, not stated on label"
+885050640051,WILD ARGENTINE RED SHRIMP,D,33,Argentine red shrimp (Pleoticus muelleri),wild_unknown,Argentina,moderate,wild,
+00075391058176,100/200 DOM PUD SHRIMP,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+00075391026502,RET BAG V/P SALMON FILLET,B,55,Pink Salmon,wild_unknown,Unknown,healthy,wild,"typical method, not stated on label"
+00075391027288,1-3 LB CO GROUPER LOINS,D,15,Grouper,wild_unknown,"CO (likely Colombia, but could be a size/lot code; Unknown)",vulnerable,wild,
+094776223411,"COOKED, PEELED, DEVEINED, TAIL-ON SHRIMP",N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+027241001306,"PACIFIC SEAFOOD, PEELED TAIL-ON SHRIMP",N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+00075391015056,GUMBO CRAB,N/A,,Crab,unknown,Unknown,unknown,unknown,limited data
+00075391027844,2-3 BEER BATTERED POLLOCK,B,57,Pollock (Alaska Pollock),wild_unknown,Unknown,healthy,wild,"typical method, not stated on label"
+073230000584,CRAB MEAT,N/A,,Crab (species unspecified),unknown,Unknown,unknown,unknown,limited data
+079300093135,BUFFALO SPICED SOUTHERN STYLE BREADED ALASKA ,B,67,Alaska Pollock,midwater_trawl,"Alaska, USA",healthy,wild,
+876144002374,TEXAS RAISED SHRIMP,C,43,Shrimp,unknown,United States (Texas),unknown,unknown,
+193968050672,PACIFIC FLOUNDER FILLET PORTIONS,D,33,Pacific Flounder,unknown,Unknown,unknown,unknown,
+00075391002827,LARGE LOBSTER TAILS,C,53,Lobster,pole_line_troll_trap,Unknown,unknown,wild,
+715685100340,"RICHIN, SARDINES IN TOMATO SAUCE WITH CHILLI",C,46,Sardine,purse_seine,Unknown,moderate,wild,
+041625127604,MEDIUM-LARGE SHRIMP,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+748631107445,WILD CAUGHT GULF SHRIMP,C,43,Gulf Shrimp,wild_unknown,Gulf of Mexico (USA),moderate,wild,
+080000502407,"STARKIST, READY-TO-EAT TUNA SALAD, ALBACORE",D,33,Albacore tuna,unknown,Unknown,moderate,wild,
+00075391006320,RET BAG V/P GROUPER FIL,D,33,Grouper,wild_unknown,Unknown,moderate,wild,
+034800005255,"FINEST BRISLING SARDINES, TWO LAYER",B,63,Brisling sardine (European sprat),purse_seine,Unknown,healthy,wild,
+00075391048900,24/28 OZ WH GRN LOBSTER,C,53,Lobster,pole_line_troll_trap,Unknown,unknown,wild,
+035826055750,"FOOD LION, JUMBO BUTTERFLY SHRIMP",N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+00075391961896,36/40 S/ON WHITE SHRIMP,D,33,White Shrimp,unknown,Unknown,unknown,unknown,
+070038577669,"GOLDEN CRUNCHY FISH FILLETS, GOLDEN CRUNCHY",B,67,Alaska Pollock,midwater_trawl,United States (Alaska),healthy,wild,
+079300813849,SESAME GINGER WILD CAUGHT COD WITH A SESAME G,D,15,Cod,wild_unknown,Unknown,vulnerable,wild,
+070041810265,PEELED & DEVEINED UNCOOKED SHRIMP,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+086600241913,ALBACORE TUNA WITH OMEGA-3 TUNA OIL,D,33,Albacore tuna,unknown,Unknown,moderate,wild,
+00075391050378,16/20 OZ GROUPER FILLETS,D,33,Grouper,wild_unknown,Unknown,moderate,wild,
+00075391047286,6/8 OZ SPOTTED SEA TROUT,D,33,Spotted Sea Trout,wild_unknown,Unknown,moderate,wild,
+00075391057032,12/U CAN SNO CRAB CLUSTER,C,53,Snow Crab,pole_line_troll_trap,Unknown,moderate,wild,
+081294010289,GOURMET SMOKED SALMON,B,55,Pink Salmon,wild_unknown,Unknown,healthy,wild,"typical method, not stated on label"
+853197004326,TERIYAKI GINGER KETA SALMON,B,55,Keta Salmon (Chum Salmon),wild_unknown,Unknown,healthy,wild,"typical method, not stated on label"
+041497068500,PASTEURIZED CRABMEAT,D,33,Blue Swimming Crab,wild_unknown,Unknown,moderate,wild,
+00075391970478,16/20 BTFLY BRD SHRIMP,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+826504750209,"PEELED, DEVEINED, TAIL ON COLOSSAL RAW SHRIMP",N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+812410000590,WILD SARDINES IN SPRING WATER,C,46,Sardine,purse_seine,Unknown,moderate,wild,
+00075391032596,4 OZ. SALMON PORTIONS,D,33,Salmon,unknown,Unknown,unknown,unknown,
+023384104126,SMOKED NOVA SALMON,C,36,Atlantic Salmon,unknown,Unknown,unknown,unknown,"typical method, not stated on label"
+00075391976777,RET BAG CATFISH NUGGET,D,30,Channel catfish (or other catfish species),unknown,Unknown,unknown,unknown,"typical method, not stated on label"
+799422795594,WILD COUGHT CRAWFISH TAILS,D,33,Crawfish (freshwater crayfish),wild_unknown,Unknown,unknown,wild,
+819693020802,NORWEGIAN ATLANTIC SALMON PORTION,C,46,Atlantic Salmon,farmed_net_pen,Norway,moderate,farmed,
+041322109064,"OVEN CRISPY CLAM STRIPS, OVEN CRISPY",D,33,Clam,unknown,Unknown,,unknown,
+041190466788,"SMOKED WILD CAUGHT ALASKAN SOCKEYE SALMON, SM",B,65,Sockeye Salmon,wild_unknown,United States (Alaska),healthy,wild,"typical method, not stated on label"
+041322159533,SHRIMP POPPERS,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+9421029390926,Skipper Tuna Flakes with Lemon Pepper 185g,D,33,Skipjack Tuna and Yellowfin Tuna,unknown,Unknown,moderate,wild,
+070718000012,"CLAM JUICE, CLAM",D,33,Clam,unknown,Unknown,unknown,unknown,
+085239031353,"TAIL-ON, PEELED & DEVEINED LARGE COOKED SHRIM",D,28,Whiteleg shrimp (Pacific white shrimp),farmed_shrimp,Unknown,moderate,farmed,
+0689076540810,WILD CAUGHT ARGENTINE GRILLING SHRIMP,D,33,Argentine red shrimp (Pleoticus muelleri),wild_unknown,Argentina,moderate,wild,
+041130811777,JUMBO BUTTERFLY SHRIMP,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+858838005823,COOKED SHRIMP,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+826504715161,SKINLESS PINK SALMON FILLETS,B,55,Pink Salmon,wild_unknown,Unknown,healthy,wild,"typical method, not stated on label"
+732869293056,WILD CAUGHT SALMON BOWL WITH MISO GINGER SAUC,D,33,Atlantic or Pacific Salmon,wild_unknown,Unknown,unknown,wild,
+850008378089,"SHELL OFF, TAIL ON COOKED WHITE SHRIMP",D,33,White Shrimp,unknown,Unknown,unknown,unknown,
+052552624005,RAW POLLOCK FILLETS,B,67,Alaska Pollock,midwater_trawl,"Alaska, USA",healthy,wild,
+639138527655,"HERRING FILLETS IN HOT TOMATO SAUCE, HOT TOMA",C,46,Atlantic Herring,wild_unknown,Unknown,moderate,wild,"typical method, not stated on label"
+9555538600594,Umi Seafood Dried Herring (Tunsoy) 200g,C,46,Herring (likely Spratelloides robustus or similar small herring/tunsoy species),purse_seine,Unknown,unknown,wild,
+600350115845,PACIFIC MACKEREL IN BRINE,C,46,Pacific Mackerel,purse_seine,Unknown,moderate,wild,
+070303022115,WILD CAUGHT SARDINES,B,63,Brisling sardine (European sprat),purse_seine,Unknown,healthy,wild,
+00075391027202,TACO LU BAJA BREADED FISH,D,30,Swai (Pangasius hypophthalmus),farmed_unknown,Unknown,moderate,farmed,
+834522009711,ALASKAN FLOUNDER FILLETS,C,36,Alaskan Flounder,bottom_trawl_dredge,United States (Alaska),unknown,wild,
+884853611039,PEELED & DEVEINED TAIL-ON RAW SHRIMP,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+079893122694,"PEELED, TAIL OFF WILD CAUGHT FULLY COOKED SHR",B,57,Pacific Pink Shrimp (Ocean Shrimp),midwater_trawl,Unknown,healthy,wild,
+077890544402,"WILD CAUGHT ANCHOVIES IN OLIVE OIL & SALT, OL",C,46,European Anchovy,purse_seine,Unknown,moderate,wild,
+739528234658,PASTERUIZED BLUE CRAB MEAT,C,53,Blue Crab,pole_line_troll_trap,Unknown,moderate,wild,
+078742126913,WILD CAUGHT SKIN ON OCEAN PERCH FILLETS,D,33,Ocean Perch (Acanthoperca / Sebastes spp.),wild_unknown,Unknown,moderate,wild,
+884853610889,PARMESAN CRUSTED TILAPIA,D,30,Tilapia,farmed_unknown,Unknown,moderate,farmed,"typical method, not stated on label"
+024732264455,SHRIMP WITH SAUCE,N/A,,Shrimp,unknown,Unknown,unknown,unknown,limited data
+00075391018316,FLYING FISH,D,33,Flying fish (family Exocoetidae),wild_unknown,Unknown,unknown,wild,
+028100417962,"MOTHER'S, ALL WHITEFISH IN LIQUID BROTH",D,33,"Whitefish (likely Lake Whitefish, Coregonus clupeaformis)",wild_unknown,Unknown,moderate,wild,
+713944607609,KIPPER FILLETS IN OIL AND OWN JUICE,C,46,Atlantic Herring,wild_unknown,Unknown,moderate,wild,"typical method, not stated on label"

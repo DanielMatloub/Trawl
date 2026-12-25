@@ -12,13 +12,14 @@ Uses Claude's Message Batches API (about half the normal price).
   python seed_from_usda.py status [--watch]
       Shows how far along the batch is (counts + progress bar).
 
-  python seed_from_usda.py collect [--dry-run]
+  python seed_from_usda.py collect [--dry-run] [--overwrite]
       Checks the batch; when finished, writes results into trawl_products.
       Existing rows are never overwritten (ON CONFLICT DO NOTHING).
 
 Needs ANTHROPIC_API_KEY and DATABASE_URL (backend/.env).
 """
 import argparse, csv, json, os, sys, time
+from grading import build_result, FACT_FIELDS
 
 csv.field_size_limit(10**9)
 MODEL = "claude-sonnet-4-6"
@@ -79,7 +80,7 @@ def variants(upc):
 
 
 def prompt_for(p):
-    return f"""You are a seafood sustainability expert. Assess this grocery product from the USDA branded foods database. You only have the product name, brand and ingredients, so be conservative: do not invent specifics the data cannot support.
+    return f"""You are a seafood sustainability expert. Report FACTS about this grocery product from the USDA branded foods database. You only have the name, brand and ingredients, so do not invent specifics the data cannot support; use 'unknown' when the data does not say. Do NOT assign a grade.
 
 - Name: {p['name']}
 - Brand: {p['brand']} (owner: {p['owner']})
@@ -88,14 +89,7 @@ def prompt_for(p):
 
 Respond with ONLY a JSON object, no markdown:
 {{
-  "is_seafood": true or false (false if the main ingredient is not fish or shellfish),
-  "species": "common name of the species",
-  "origin_country": "country or region of origin, or 'Unknown' if the data does not say",
-  "fishing_method": "most likely method (e.g. purse seine, longline, trawl, pole and line, farmed), or 'Unknown'",
-  "sustainability_score": "A, B, C, D, or F",
-  "environmental_impact": "3-4 sentence plain English assessment",
-  "certifications": "certifications named in the data or well known for this brand, otherwise 'None known'",
-  "confidence": "medium or low (never high: this is inferred from a label text only)"
+{FACT_FIELDS}
 }}"""
 
 
@@ -196,19 +190,32 @@ def cmd_collect(args):
             skipped += 1
             continue
         m = meta.get(upc, {})
+        r = build_result(d)
         for code in variants(upc):
-            rows.append((code, m.get("name"), m.get("brand"), d.get("species"),
-                         d.get("origin_country"), d.get("fishing_method"),
-                         d.get("sustainability_score"), d.get("environmental_impact"),
-                         d.get("certifications"), d.get("confidence")))
+            rows.append((code, m.get("name"), m.get("brand"), r["species"],
+                         r["origin_country"], r["fishing_method"],
+                         r["sustainability_score"], r["environmental_impact"],
+                         r["certifications"], r["confidence"], r["grade_note"]))
     print(f"parsed {len(rows):,} rows; non-seafood skipped {skipped:,}, failed {failed:,}")
     if args.dry_run:
         print("(dry run, nothing written)")
         return
     # 2) write in small chunks, each on a fresh connection, committing as we go
+    CONFLICT = ("""ON CONFLICT (barcode) DO UPDATE SET species=EXCLUDED.species,
+                   origin_country=EXCLUDED.origin_country, fishing_method=EXCLUDED.fishing_method,
+                   sustainability_score=EXCLUDED.sustainability_score,
+                   environmental_impact=EXCLUDED.environmental_impact,
+                   certifications=EXCLUDED.certifications, confidence=EXCLUDED.confidence,
+                   grade_note=EXCLUDED.grade_note, last_updated=NOW()
+                   WHERE trawl_products.verified IS NOT TRUE"""
+                if args.overwrite else "ON CONFLICT (barcode) DO NOTHING")
+    conn0 = psycopg2.connect(os.getenv("DATABASE_URL"), connect_timeout=15)
+    c0 = conn0.cursor()
+    c0.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS grade_note TEXT")
+    conn0.commit(); conn0.close()
     sql = """INSERT INTO trawl_products (barcode, product_name, brand, species, origin_country,
-                 fishing_method, sustainability_score, environmental_impact, certifications, confidence)
-             VALUES %s ON CONFLICT (barcode) DO NOTHING"""
+                 fishing_method, sustainability_score, environmental_impact, certifications, confidence, grade_note)
+             VALUES %s """ + CONFLICT
     CHUNK = 300
     for i in range(0, len(rows), CHUNK):
         chunk = rows[i:i + CHUNK]
@@ -248,6 +255,7 @@ if __name__ == "__main__":
     st.add_argument("--watch", action="store_true", help="refresh every 30s until finished")
     c = sub.add_parser("collect")
     c.add_argument("--dry-run", action="store_true")
+    c.add_argument("--overwrite", action="store_true", help="re-rate existing products (never touches verified ones)")
     a = ap.parse_args()
     if a.cmd == "prepare":
         cmd_prepare(a)

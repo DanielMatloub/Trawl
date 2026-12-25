@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 import os
 import json
 import hmac
+from grading import build_result, FACT_FIELDS
 from datetime import date
 
 load_dotenv()
@@ -56,6 +57,7 @@ def ensure_schema():
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified BOOLEAN DEFAULT FALSE")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified_source TEXT")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS last_checked TIMESTAMPTZ")
+        cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS grade_note TEXT")
         cur.execute("""
             CREATE TABLE IF NOT EXISTS trawl_reports (
                 id SERIAL PRIMARY KEY,
@@ -105,7 +107,7 @@ def get_cached_product(barcode: str):
     cur.execute("""
         SELECT product_name, brand, species, origin_country, fishing_method,
                sustainability_score, environmental_impact, certifications, confidence, last_updated,
-               COALESCE(verified, FALSE), verified_source
+               COALESCE(verified, FALSE), verified_source, grade_note
         FROM trawl_products WHERE barcode = %s
     """, (barcode,))
     row = cur.fetchone()
@@ -120,8 +122,8 @@ def cache_product(barcode: str, data: dict):
     cur = conn.cursor()
     cur.execute("""
         INSERT INTO trawl_products (barcode, product_name, brand, species, origin_country,
-            fishing_method, sustainability_score, environmental_impact, certifications, confidence)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            fishing_method, sustainability_score, environmental_impact, certifications, confidence, grade_note)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (barcode) DO UPDATE SET
             product_name = EXCLUDED.product_name,
             brand = EXCLUDED.brand,
@@ -132,10 +134,11 @@ def cache_product(barcode: str, data: dict):
             environmental_impact = EXCLUDED.environmental_impact,
             certifications = EXCLUDED.certifications,
             confidence = EXCLUDED.confidence,
+            grade_note = EXCLUDED.grade_note,
             last_updated = NOW()
     """, (barcode, data.get("product_name"), data.get("brand"), data.get("species"),
           data.get("origin_country"), data.get("fishing_method"), data.get("sustainability_score"),
-          data.get("environmental_impact"), data.get("certifications"), data.get("confidence")))
+          data.get("environmental_impact"), data.get("certifications"), data.get("confidence"), data.get("grade_note")))
     conn.commit()
     conn.close()
 
@@ -182,11 +185,10 @@ def analyze_with_claude(barcode: str, product_info: dict) -> dict:
     client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
     message = client.messages.create(
         model=MODEL,
-        max_tokens=1024,
-        messages=[
-            {
-                "role": "user",
-                "content": f"""You are a seafood sustainability expert. Analyze this seafood product and provide an environmental impact assessment.
+        max_tokens=800,
+        messages=[{
+            "role": "user",
+            "content": f"""You are a seafood sustainability expert. Report FACTS about this product. Use 'unknown' where the data does not say; do not invent specifics. Do NOT assign a grade.
 
 Product info:
 - Name: {product_info.get('product_name', 'Unknown')}
@@ -197,18 +199,14 @@ Product info:
 
 Respond with ONLY a JSON object, no markdown:
 {{
-  "species": "common name of the fish species",
-  "origin_country": "country or region of origin",
-  "fishing_method": "most likely fishing method (e.g. purse seine, longline, trawl, pole and line)",
-  "sustainability_score": "A, B, C, D, or F",
-  "environmental_impact": "3-4 sentence plain English assessment of the environmental impact",
-  "certifications": "any known certifications for this brand/product (MSC, ASC, Friend of the Sea, etc.) or 'None known'",
-  "confidence": "high, medium, or low - how confident you are in this assessment"
+{FACT_FIELDS}
 }}"""
-            }
-        ]
+        }]
     )
-    return parse_json_text(message.content[0].text)
+    facts = parse_json_text(message.content[0].text)
+    if facts.get("is_seafood") is False:
+        return {"error": "not_seafood", "message": "This doesn't look like a seafood product."}
+    return build_result(facts)
 
 def upload_label_image(barcode: str, image_base64: str) -> str:
     try:
@@ -227,42 +225,25 @@ def analyze_label_with_claude(image_base64: str) -> dict:
     message = client.messages.create(
         model=MODEL,
         max_tokens=1024,
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": "image/jpeg",
-                            "data": image_base64
-                        }
-                    },
-                    {
-                        "type": "text",
-                        "text": """You are a seafood sustainability expert. Read this seafood product label and provide an environmental impact assessment.
-
-Extract all information visible on the label (product name, brand, species, origin, fishing method, certifications) and assess the environmental impact.
+        messages=[{
+            "role": "user",
+            "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image_base64}},
+                {"type": "text", "text": f"""You are a seafood sustainability expert. Read this seafood product label and report FACTS visible on it (species, origin, catch or farm method, certification logos). Use 'unknown' where the label does not say. Do NOT assign a grade.
 
 Respond with ONLY a JSON object, no markdown:
-{
+{{
   "product_name": "product name from label",
   "brand": "brand name",
-  "species": "fish species",
-  "origin_country": "country or region of origin",
-  "fishing_method": "fishing method if shown, otherwise infer from species/origin",
-  "sustainability_score": "A, B, C, D, or F",
-  "environmental_impact": "3-4 sentence plain English assessment",
-  "certifications": "any certifications visible on label or known for this brand",
-  "confidence": "high, medium, or low"
-}"""
-                    }
-                ]
-            }
-        ]
+{FACT_FIELDS}
+}}"""}
+            ]
+        }]
     )
-    return parse_json_text(message.content[0].text)
+    facts = parse_json_text(message.content[0].text)
+    if facts.get("is_seafood") is False:
+        return {"error": "not_seafood", "message": "This doesn't look like a seafood product."}
+    return build_result(facts, {"product_name": facts.get("product_name"), "brand": facts.get("brand")})
 
 @app.get("/health")
 def health():
@@ -297,6 +278,7 @@ def scan_barcode(barcode: str, request: Request):
             "last_updated": str(cached[9]),
             "verified": bool(cached[10]),
             "verified_source": cached[11],
+            "grade_note": cached[12],
             "cached": True,
             "scans_remaining": FREE_LIMIT - scan_count - 1
         }
@@ -310,6 +292,8 @@ def scan_barcode(barcode: str, request: Request):
     except Exception as e:
         print(f"analysis error for {barcode}: {e}")
         return {"error": "analysis_failed", "message": "We couldn't analyze this product right now. Please try again."}
+    if analysis.get("error"):
+        return analysis
     merged = {**product_info, **analysis}
     cache_product(barcode, merged)
     increment_ip_usage(ip)
@@ -347,6 +331,8 @@ def scan_label(req: LabelScanRequest, request: Request):
     except Exception as e:
         print(f"label analysis error for {req.barcode}: {e}")
         return {"error": "analysis_failed", "message": "We couldn't read that label. Try a clearer photo."}
+    if analysis.get("error"):
+        return analysis
     image_url = upload_label_image(req.barcode, req.image)
     if image_url:
         analysis["label_image_url"] = image_url
