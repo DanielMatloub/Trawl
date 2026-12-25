@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react';
-import App from './App';
+import { render, screen } from "@testing-library/react";
+import App from "./App";
 
-test('renders learn react link', () => {
+test("shows the landing page with a scan button", () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  expect(screen.getByText(/what your seafood costs the ocean/i)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /scan a barcode/i })).toBeInTheDocument();
 });

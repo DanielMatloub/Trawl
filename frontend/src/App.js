@@ -32,6 +32,26 @@ const GLOBAL_CSS = `
 
 const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
 
+const API = process.env.REACT_APP_API_URL || "https://trawl-production-1443.up.railway.app";
+const DEV_STORAGE = "trawl_dev_key";
+function initDevKey() {
+  try {
+    const url = new URL(window.location.href);
+    const q = url.searchParams.get("dev");
+    if (q !== null) {
+      if (q === "off") localStorage.removeItem(DEV_STORAGE);
+      else localStorage.setItem(DEV_STORAGE, q);
+      url.searchParams.delete("dev");
+      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    }
+    return localStorage.getItem(DEV_STORAGE) || "";
+  } catch (e) {
+    return "";
+  }
+}
+const DEV_KEY = initDevKey();
+const devHeaders = DEV_KEY ? { "x-dev-key": DEV_KEY } : {};
+
 const HISTORY_KEY = "trawl_history_v1";
 function loadHistory() {
   try {
@@ -83,6 +103,7 @@ export default function App() {
   const [reportState, setReportState] = useState("idle"); // idle | sending | done | error
   const videoRef = useRef(null);
   const audioRef = useRef(null);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     if (!scanning) return;
@@ -200,7 +221,8 @@ export default function App() {
   }
 
   async function handleBarcode(barcode) {
-    if (loading) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     scanFeedback();
     setScanning(false);
     setLoading(true);
@@ -208,11 +230,12 @@ export default function App() {
     setLastBarcode(barcode);
 
     try {
-      const res = await fetch(`https://trawl-production-1443.up.railway.app/scan/${barcode}`);
+      const res = await fetch(`${API}/scan/${barcode}`, { headers: devHeaders });
       const data = await res.json();
       if (data.error === "not_found") {
         setLabelMode(true);
         setLoading(false);
+        busyRef.current = false;
         return;
       }
       setResult(data);
@@ -221,6 +244,7 @@ export default function App() {
       setResult({ error: "something_wrong", message: "Something went wrong. Try again." });
     }
     setLoading(false);
+    busyRef.current = false;
   }
 
   async function handleLabelPhoto(e) {
@@ -233,9 +257,9 @@ export default function App() {
     reader.onload = async (ev) => {
       const base64 = ev.target.result.split(",")[1];
       try {
-        const res = await fetch("https://trawl-production-1443.up.railway.app/scan-label", {
+        const res = await fetch(`${API}/scan-label`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...devHeaders },
           body: JSON.stringify({ barcode: lastBarcode, image: base64 })
         });
         const data = await res.json();
@@ -251,16 +275,21 @@ export default function App() {
   }
 
   async function handleCheckout() {
-    const res = await fetch("https://trawl-production-1443.up.railway.app/create-checkout-session", { method: "POST" });
-    const data = await res.json();
-    window.location.href = data.url;
+    try {
+      const res = await fetch(`${API}/create-checkout-session`, { method: "POST" });
+      const data = await res.json();
+      if (!data.url) throw new Error("no url");
+      window.location.href = data.url;
+    } catch (e) {
+      setResult({ error: "something_wrong", message: "Couldn't start checkout. Please try again." });
+    }
   }
 
   async function submitReport() {
     if (!reportReason || !lastBarcode) return;
     setReportState("sending");
     try {
-      const res = await fetch("https://trawl-production-1443.up.railway.app/report", {
+      const res = await fetch(`${API}/report`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ barcode: lastBarcode, reason: reportReason, note: reportNote.trim() })
@@ -301,6 +330,11 @@ export default function App() {
   return (
     <div style={{ height: "100vh", background: cameraOn ? "#000" : "#f4f8fb", fontFamily: FONT, color: INK, display: "flex", flexDirection: "column", position: "relative", overflow: "hidden" }}>
       <style>{GLOBAL_CSS}</style>
+      {DEV_KEY && (
+        <div style={{ position: "fixed", left: 10, bottom: 10, zIndex: 50, background: "#111", color: "#fff", fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", padding: "4px 8px", borderRadius: "6px", opacity: 0.85 }}>
+          DEV
+        </div>
+      )}
 
       {/* Header */}
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", pointerEvents: "none" }}>

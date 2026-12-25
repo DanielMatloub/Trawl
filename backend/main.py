@@ -10,6 +10,7 @@ from supabase import create_client
 from dotenv import load_dotenv
 import os
 import json
+import hmac
 from datetime import date
 
 load_dotenv()
@@ -17,6 +18,17 @@ load_dotenv()
 app = FastAPI()
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 FREE_LIMIT = 10
+MODEL = "claude-sonnet-4-6"
+DEV_KEY = os.getenv("DEV_KEY", "")
+
+
+def is_dev(request: Request) -> bool:
+    """True when the request carries the secret developer key (skips scan limits)."""
+    sent = request.headers.get("x-dev-key", "")
+    return bool(DEV_KEY) and hmac.compare_digest(sent, DEV_KEY)
+
+
+MAX_IMAGE_B64 = 8_000_000  # ~6 MB photo
 
 supabase_client = create_client(
     os.getenv("SUPABASE_URL"),
@@ -43,6 +55,7 @@ def ensure_schema():
         cur = conn.cursor()
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified BOOLEAN DEFAULT FALSE")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified_source TEXT")
+        cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS last_checked TIMESTAMPTZ")
         cur.execute("""
             CREATE TABLE IF NOT EXISTS trawl_reports (
                 id SERIAL PRIMARY KEY,
@@ -156,10 +169,19 @@ def lookup_barcode(barcode: str) -> dict:
 
     return product_info
 
+def parse_json_text(text: str) -> dict:
+    """Parse a model reply that may be wrapped in a markdown code fence."""
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("```")[1]
+        if text.startswith("json"):
+            text = text[4:]
+    return json.loads(text.strip())
+
 def analyze_with_claude(barcode: str, product_info: dict) -> dict:
     client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
     message = client.messages.create(
-        model="claude-sonnet-4-6",
+        model=MODEL,
         max_tokens=1024,
         messages=[
             {
@@ -186,12 +208,7 @@ Respond with ONLY a JSON object, no markdown:
             }
         ]
     )
-    text = message.content[0].text.strip()
-    if text.startswith("```"):
-        text = text.split("```")[1]
-        if text.startswith("json"):
-            text = text[4:]
-    return json.loads(text.strip())
+    return parse_json_text(message.content[0].text)
 
 def upload_label_image(barcode: str, image_base64: str) -> str:
     try:
@@ -208,7 +225,7 @@ def upload_label_image(barcode: str, image_base64: str) -> str:
 def analyze_label_with_claude(image_base64: str) -> dict:
     client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
     message = client.messages.create(
-        model="claude-sonnet-4-6",
+        model=MODEL,
         max_tokens=1024,
         messages=[
             {
@@ -245,12 +262,11 @@ Respond with ONLY a JSON object, no markdown:
             }
         ]
     )
-    text = message.content[0].text.strip()
-    if text.startswith("```"):
-        text = text.split("```")[1]
-        if text.startswith("json"):
-            text = text[4:]
-    return json.loads(text.strip())
+    return parse_json_text(message.content[0].text)
+
+@app.get("/health")
+def health():
+    return {"ok": True}
 
 @app.get("/scan/{barcode}")
 def scan_barcode(barcode: str, request: Request):
@@ -259,7 +275,7 @@ def scan_barcode(barcode: str, request: Request):
     scan_count, last_reset, paid = get_ip_usage(ip)
     if last_reset < date.today():
         scan_count = 0
-    if scan_count >= FREE_LIMIT and not paid:
+    if scan_count >= FREE_LIMIT and not paid and not is_dev(request):
         return {
             "error": "limit_reached",
             "message": f"You've used all {FREE_LIMIT} free scans today. Unlock unlimited for $5."
@@ -289,7 +305,11 @@ def scan_barcode(barcode: str, request: Request):
     if not product_info.get("product_name"):
         return {"error": "not_found", "message": "Product not found. Try photographing the label instead."}
 
-    analysis = analyze_with_claude(barcode, product_info)
+    try:
+        analysis = analyze_with_claude(barcode, product_info)
+    except Exception as e:
+        print(f"analysis error for {barcode}: {e}")
+        return {"error": "analysis_failed", "message": "We couldn't analyze this product right now. Please try again."}
     merged = {**product_info, **analysis}
     cache_product(barcode, merged)
     increment_ip_usage(ip)
@@ -305,20 +325,29 @@ class LabelScanRequest(BaseModel):
     image: str
 
 @app.post("/scan-label")
-async def scan_label(req: LabelScanRequest, request: Request):
+def scan_label(req: LabelScanRequest, request: Request):
     ip = request.headers.get("x-forwarded-for", request.client.host)
 
     scan_count, last_reset, paid = get_ip_usage(ip)
     if last_reset < date.today():
         scan_count = 0
-    if scan_count >= FREE_LIMIT and not paid:
+    if scan_count >= FREE_LIMIT and not paid and not is_dev(request):
         return {
             "error": "limit_reached",
             "message": f"You've used all {FREE_LIMIT} free scans today. Unlock unlimited for $5."
         }
 
+    if len(req.image) > MAX_IMAGE_B64:
+        return {"error": "too_large", "message": "That photo is too large. Try again with a smaller one."}
+    if get_cached_product(req.barcode):
+        return {"error": "already_exists", "message": "This product is already in our database. Scan its barcode again."}
+
+    try:
+        analysis = analyze_label_with_claude(req.image)
+    except Exception as e:
+        print(f"label analysis error for {req.barcode}: {e}")
+        return {"error": "analysis_failed", "message": "We couldn't read that label. Try a clearer photo."}
     image_url = upload_label_image(req.barcode, req.image)
-    analysis = analyze_label_with_claude(req.image)
     if image_url:
         analysis["label_image_url"] = image_url
 
@@ -358,8 +387,7 @@ def report_problem(req: ReportRequest, request: Request):
     return {"ok": True}
 
 @app.post("/create-checkout-session")
-async def create_checkout_session(request: Request):
-    ip = request.headers.get("x-forwarded-for", request.client.host)
+def create_checkout_session(request: Request):
     session = stripe.checkout.Session.create(
         payment_method_types=["card"],
         line_items=[{
@@ -379,8 +407,9 @@ async def create_checkout_session(request: Request):
 @app.post("/agent/check-staleness")
 def check_staleness(request: Request):
     # Simple auth check
-    agent_key = request.headers.get("X-Agent-Key")
-    if agent_key != os.getenv("AGENT_KEY"):
+    expected_key = os.getenv("AGENT_KEY")
+    agent_key = request.headers.get("X-Agent-Key") or ""
+    if not expected_key or not hmac.compare_digest(agent_key, expected_key):
         return {"error": "unauthorized"}
 
     conn = get_db()
@@ -388,9 +417,9 @@ def check_staleness(request: Request):
     cur.execute("""
         SELECT barcode, species, fishing_method, origin_country, last_updated
         FROM trawl_products
-        WHERE last_updated < NOW() - INTERVAL '90 days'
+        WHERE COALESCE(last_checked, last_updated) < NOW() - INTERVAL '90 days'
           AND NOT COALESCE(verified, FALSE)
-        ORDER BY last_updated ASC
+        ORDER BY COALESCE(last_checked, last_updated) ASC
         LIMIT 20
     """)
     rows = cur.fetchall()
@@ -406,29 +435,30 @@ def check_staleness(request: Request):
         barcode, species, fishing_method, origin_country, last_updated = row
 
         # Ask Claude if data is likely stale
-        check = client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=100,
-            messages=[{
-                "role": "user",
-                "content": f"""Has the sustainability status of {species} caught by {fishing_method} from {origin_country} likely changed since {last_updated.strftime('%B %Y')}? Consider population assessments, fishing quota changes, or new certifications.
+        try:
+            check = client.messages.create(
+                model=MODEL,
+                max_tokens=100,
+                messages=[{
+                    "role": "user",
+                    "content": f"""Has the sustainability status of {species} caught by {fishing_method} from {origin_country} likely changed since {last_updated.strftime('%B %Y')}? Consider population assessments, fishing quota changes, or new certifications.
 
 Respond with ONLY: {{"stale": true or false, "reason": "one sentence"}}"""
-            }]
-        )
-
-        try:
-            check_result = json.loads(check.content[0].text.strip())
-        except:
+                }]
+            )
+            check_result = parse_json_text(check.content[0].text)
+        except Exception as e:
+            print(f"staleness check error for {barcode}: {e}")
             continue
 
-        # Log to staleness table
+        # Log the result and mark the row as checked, so the same rows aren't re-picked every month
         conn = get_db()
         cur = conn.cursor()
         cur.execute("""
             INSERT INTO trawl_staleness_log (barcode, stale, reason)
             VALUES (%s, %s, %s)
         """, (barcode, check_result.get("stale"), check_result.get("reason")))
+        cur.execute("UPDATE trawl_products SET last_checked = NOW() WHERE barcode = %s", (barcode,))
         conn.commit()
         conn.close()
 
@@ -436,9 +466,12 @@ Respond with ONLY: {{"stale": true or false, "reason": "one sentence"}}"""
         if check_result.get("stale"):
             product_info = lookup_barcode(barcode)
             if product_info.get("product_name"):
-                analysis = analyze_with_claude(barcode, product_info)
-                cache_product(barcode, {**product_info, **analysis})
-                refreshed += 1
+                try:
+                    analysis = analyze_with_claude(barcode, product_info)
+                    cache_product(barcode, {**product_info, **analysis})
+                    refreshed += 1
+                except Exception as e:
+                    print(f"refresh error for {barcode}: {e}")
 
     return {
         "message": "Staleness check complete",
