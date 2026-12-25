@@ -34,7 +34,7 @@ const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, s
 
 const API = process.env.REACT_APP_API_URL || "https://trawl-production-1443.up.railway.app";
 const GRADE_NOTES = {
-  low_transparency: ["Low transparency", "The label doesn't say the species, how it was caught or where it came from, so we rate it low until more is known."],
+  low_transparency: ["Low transparency", "The product details don't say how it was caught or where it came from, so we rate it low until more is known."],
   typical_method: ["Method assumed", "The label doesn't say how it was caught, so we used the usual method for this species."],
   species_cap: ["Rating capped", "This species is under pressure, so the rating can't go higher."],
   species_override: ["Rating set low", "This species is heavily threatened, so it always gets the lowest rating."],

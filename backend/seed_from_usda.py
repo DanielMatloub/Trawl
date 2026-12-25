@@ -59,6 +59,16 @@ def load_candidates(data_dir):
     return out
 
 
+def verified_barcodes():
+    import psycopg2
+    conn = psycopg2.connect(os.getenv("DATABASE_URL"))
+    cur = conn.cursor()
+    cur.execute("SELECT barcode FROM trawl_products WHERE COALESCE(verified, FALSE)")
+    have = {r[0] for r in cur.fetchall()}
+    conn.close()
+    return have
+
+
 def existing_barcodes():
     import psycopg2
     conn = psycopg2.connect(os.getenv("DATABASE_URL"))
@@ -96,7 +106,7 @@ Respond with ONLY a JSON object, no markdown:
 def cmd_prepare(args, submit=False):
     cands = load_candidates(args.data_dir)
     try:
-        have = existing_barcodes()
+        have = verified_barcodes() if args.rerate else existing_barcodes()
     except Exception as e:
         print(f"(could not read DB, not skipping existing rows: {e})")
         have = set()
@@ -106,7 +116,7 @@ def cmd_prepare(args, submit=False):
     est_in = sum(len(prompt_for(c)) for c in todo) / 4
     est_out = 300 * len(todo)
     cost = (est_in * 3 + est_out * 15) / 1e6 * 0.5  # Sonnet list price x 50% batch discount
-    print(f"{len(cands):,} seafood UPCs in USDA, {len(todo):,} not yet in the DB")
+    print(f"{len(cands):,} seafood UPCs in USDA, {len(todo):,} not yet in the DB" + (" (re-rate mode: all except verified)" if args.rerate else ""))
     print(f"Rough batch cost: ~${cost:,.2f} (estimate; check current pricing)")
     for c in todo[:3]:
         print(" sample:", c["upc"], "|", c["name"], "|", c["brand"])
@@ -196,6 +206,10 @@ def cmd_collect(args):
                          r["origin_country"], r["fishing_method"],
                          r["sustainability_score"], r["environmental_impact"],
                          r["certifications"], r["confidence"], r["grade_note"]))
+    seen = {}
+    for r in rows:
+        seen.setdefault(r[0], r)  # one row per barcode (12/13-digit forms can collide)
+    rows = list(seen.values())
     print(f"parsed {len(rows):,} rows; non-seafood skipped {skipped:,}, failed {failed:,}")
     if args.dry_run:
         print("(dry run, nothing written)")
@@ -249,6 +263,8 @@ if __name__ == "__main__":
         p = sub.add_parser(name)
         p.add_argument("--data-dir", required=True)
         p.add_argument("--limit", type=int)
+        p.add_argument("--rerate", action="store_true",
+                       help="include products already in the DB (skips verified ones); collect with --overwrite")
         p.add_argument("--max-cost", type=float, default=30.0,
                        help="refuse to submit if the estimated cost is higher (USD)")
     st = sub.add_parser("status")
