@@ -378,7 +378,7 @@ export default function App() {
           <div style={{ display: "flex", gap: "10px", marginTop: "14px" }}>
             <button className="trawl-btn" onClick={() => setScanning(false)} style={{ background: "rgba(255,255,255,0.92)", color: INK, border: "none", padding: "11px 20px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Cancel</button>
             {torchSupported && (
-              <button className="trawl-btn" onClick={toggleTorch} aria-pressed={torchOn} style={{ background: "rgba(255,255,255,0.92)", color: INK, border: "none", padding: "11px 20px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT, background: torchOn ? "#ffd84d" : "rgba(255,255,255,0.92)" }}>{torchOn ? "Flashlight on" : "Flashlight"}</button>
+              <button className="trawl-btn" onClick={toggleTorch} aria-pressed={torchOn} style={{ color: INK, border: "none", padding: "11px 20px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT, background: torchOn ? "#ffd84d" : "rgba(255,255,255,0.92)" }}>{torchOn ? "Flashlight on" : "Flashlight"}</button>
             )}
           </div>
           <button className="trawl-btn" onClick={() => { setScanning(false); setShowManual(true); }} style={{ marginTop: "14px", background: "none", border: "none", color: "#fff", fontSize: "14px", fontWeight: 600, textDecoration: "underline", cursor: "pointer", fontFamily: FONT, textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>
