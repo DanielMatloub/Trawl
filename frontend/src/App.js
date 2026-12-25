@@ -1,14 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import { BrowserMultiFormatReader } from "@zxing/library";
 
-const GRADES = {
-  A: { bg: "#e6f6ec", color: "#1b7f3b", label: "Best choice" },
-  B: { bg: "#eef7e3", color: "#4c8a1c", label: "Good choice" },
-  C: { bg: "#fff6dd", color: "#a86a00", label: "Okay" },
-  D: { bg: "#ffeedd", color: "#c2500a", label: "Think twice" },
-  F: { bg: "#fde7ea", color: "#c0283d", label: "Avoid" },
+const IMPACT = {
+  A: { level: 1, label: "Low impact", color: "#0e7c86", bg: "#e3f3f4" },
+  B: { level: 2, label: "Low to moderate impact", color: "#2f8a8c", bg: "#e6f3f2" },
+  C: { level: 3, label: "Moderate impact", color: "#a87a14", bg: "#fbf3df" },
+  D: { level: 4, label: "High impact", color: "#b95a22", bg: "#fbece2" },
+  F: { level: 5, label: "Very high impact", color: "#a23a3a", bg: "#f8e6e6" },
 };
-const gradeInfo = (score) => GRADES[score] || { bg: "#eef2f5", color: "#6b7a86", label: "Unrated" };
+const gradeInfo = (score) => IMPACT[score] || { level: 0, label: "Impact unknown", color: "#6b7a86", bg: "#eef2f5" };
 
 const ACCENT = "#0b6fa4";
 const INK = "#10222e";
@@ -27,10 +27,9 @@ const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, s
 
 function Logo({ size = 28, color = ACCENT }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <path d="M3 16c4-7 10-9 16-6 3 1.5 5 3.5 7 6-2 2.5-4 4.5-7 6-6 3-12 1-16-6z" fill={color} />
-      <path d="M26 16l4-5v10l-4-5z" fill={color} />
-      <circle cx="10" cy="14" r="1.6" fill="#fff" />
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 6 L29 16 L4 26 Z" />
+      <path d="M12 9.1 V22.9 M20 12.2 V19.8" />
     </svg>
   );
 }
@@ -145,11 +144,22 @@ export default function App() {
       <style>{GLOBAL_CSS}</style>
 
       {/* Header */}
-      <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, padding: "14px 18px", display: "flex", alignItems: "center", pointerEvents: "none" }}>
+      <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", pointerEvents: "none" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", background: cameraOn ? "rgba(255,255,255,0.92)" : "transparent", padding: cameraOn ? "6px 12px" : "0", borderRadius: "999px" }}>
           <Logo size={22} />
           <span style={{ fontWeight: 800, fontSize: "18px", color: INK, letterSpacing: "-0.01em" }}>Trawl</span>
         </div>
+        {((result && !loading) || labelMode || error) && (
+          <button
+            className="trawl-btn"
+            onClick={reset}
+            aria-label="Back"
+            style={{ pointerEvents: "auto", display: "flex", alignItems: "center", gap: "4px", background: "#fff", color: INK, border: `1px solid ${LINE}`, boxShadow: "0 2px 8px rgba(16,34,46,0.08)", padding: "8px 14px 8px 10px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+            Back
+          </button>
+        )}
       </div>
 
       {/* Camera */}
@@ -161,9 +171,9 @@ export default function App() {
           <div style={{ width: "88px", height: "88px", borderRadius: "28px", background: "#fff", boxShadow: "0 10px 30px rgba(11,111,164,0.15)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "28px" }}>
             <Logo size={52} />
           </div>
-          <h1 style={{ fontSize: "30px", fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 10px", maxWidth: "320px" }}>Know what's behind your seafood</h1>
+          <h1 style={{ fontSize: "30px", fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 10px", maxWidth: "320px" }}>See what your seafood costs the ocean</h1>
           <p style={{ color: MUTED, fontSize: "16px", lineHeight: 1.5, margin: "0 0 36px", maxWidth: "300px" }}>
-            Scan a barcode to see how it was caught and what that means for the ocean.
+            Scan a barcode to learn how it was caught and what that means for marine life.
           </p>
           <div style={{ width: "100%", maxWidth: "320px" }}>
             <button className="trawl-btn" onClick={() => setScanning(true)} style={primaryBtn}>Scan a barcode</button>
@@ -194,8 +204,8 @@ export default function App() {
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 15, background: "rgba(244,248,251,0.94)" }}>
           <div style={{ textAlign: "center" }}>
             <div style={{ width: "44px", height: "44px", border: `4px solid ${LINE}`, borderTopColor: ACCENT, borderRadius: "50%", animation: "trawl-spin 0.8s linear infinite", margin: "0 auto 18px" }} />
-            <div style={{ fontSize: "17px", fontWeight: 700, marginBottom: "4px" }}>Checking this product</div>
-            <div style={{ color: MUTED, fontSize: "14px" }}>Looking up sustainability data</div>
+            <div style={{ fontSize: "17px", fontWeight: 700, marginBottom: "4px" }}>Checking ocean impact</div>
+            <div style={{ color: MUTED, fontSize: "14px" }}>Looking up how it was caught</div>
           </div>
         </div>
       )}
@@ -236,8 +246,8 @@ export default function App() {
           <div style={{ width: "40px", height: "4px", background: LINE, borderRadius: "2px", margin: "0 auto 18px" }} />
 
           {labelThanks && (
-            <div style={{ background: "#e6f6ec", borderRadius: "12px", padding: "11px 14px", marginBottom: "16px", textAlign: "center" }}>
-              <span style={{ fontSize: "14px", color: "#1b7f3b", fontWeight: 600 }}>🌊 Thank you for helping build our database!</span>
+            <div style={{ background: "#e3f3f4", borderRadius: "12px", padding: "11px 14px", marginBottom: "16px", textAlign: "center" }}>
+              <span style={{ fontSize: "14px", color: "#0e7c86", fontWeight: 600 }}>🌊 Thank you for helping build our database!</span>
             </div>
           )}
 
@@ -255,30 +265,42 @@ export default function App() {
             </div>
           ) : (
             <>
-              {/* Grade hero */}
-              <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "18px" }}>
-                <div style={{ width: "76px", height: "76px", borderRadius: "22px", background: grade.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  <span style={{ fontSize: "40px", fontWeight: 800, color: grade.color, lineHeight: 1 }}>{score || "?"}</span>
+              {/* Ocean impact hero */}
+              <div style={{ background: grade.bg, borderRadius: "18px", padding: "16px 18px", marginBottom: "14px" }}>
+                <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "4px" }}>Ocean impact</div>
+                <div style={{ fontSize: "24px", fontWeight: 800, letterSpacing: "-0.02em", color: grade.color, marginBottom: "12px" }}>{grade.label}</div>
+                <div style={{ display: "flex", gap: "5px" }} role="img" aria-label={`Impact level ${grade.level} of 5`}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <div key={n} style={{ flex: 1, height: "8px", borderRadius: "4px", background: n <= grade.level ? grade.color : "rgba(16,34,46,0.12)" }} />
+                  ))}
                 </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: "inline-block", fontSize: "12px", fontWeight: 700, color: grade.color, background: grade.bg, padding: "3px 10px", borderRadius: "999px", marginBottom: "6px" }}>{grade.label}</div>
-                  <div style={{ fontWeight: 800, fontSize: "18px", lineHeight: 1.25, letterSpacing: "-0.01em", overflowWrap: "anywhere" }}>{result.product_name}</div>
-                  {result.brand && <div style={{ color: MUTED, fontSize: "14px", marginTop: "2px" }}>{result.brand}</div>}
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: MUTED, marginTop: "6px" }}>
+                  <span>Lower</span><span>Higher</span>
                 </div>
               </div>
 
-              {/* Facts */}
+              {/* How it was caught */}
+              <div style={{ border: `1px solid ${LINE}`, borderRadius: "16px", padding: "14px 16px", marginBottom: "10px" }}>
+                <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "4px" }}>How it was caught</div>
+                <div style={{ fontSize: "18px", fontWeight: 700, lineHeight: 1.3, overflowWrap: "anywhere" }}>{result.fishing_method || "Method unknown"}</div>
+              </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "18px" }}>
                 <Fact label="Species" value={result.species} />
-                <Fact label="Fishing method" value={result.fishing_method} />
                 <Fact label="Origin" value={result.origin_country} />
                 <Fact label="Certifications" value={result.certifications} />
               </div>
 
               {/* Impact */}
-              <div style={{ fontSize: "12px", letterSpacing: "0.04em", textTransform: "uppercase", color: MUTED, marginBottom: "6px" }}>Environmental impact</div>
+              <div style={{ fontSize: "12px", letterSpacing: "0.04em", textTransform: "uppercase", color: MUTED, marginBottom: "6px" }}>What it means for the ocean</div>
               <div style={{ fontSize: "15px", lineHeight: 1.65, color: "#24373f", marginBottom: "18px" }}>
                 {result.environmental_impact}
+              </div>
+
+              {/* Product */}
+              <div style={{ borderTop: `1px solid ${LINE}`, paddingTop: "14px", marginBottom: "14px" }}>
+                <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "4px" }}>Product</div>
+                <div style={{ fontWeight: 600, fontSize: "15px", lineHeight: 1.35, overflowWrap: "anywhere" }}>{result.product_name}</div>
+                {result.brand && <div style={{ color: MUTED, fontSize: "14px", marginTop: "2px" }}>{result.brand}</div>}
               </div>
 
               {/* Confidence note */}
@@ -286,7 +308,7 @@ export default function App() {
                 <div style={{ display: "flex", gap: "10px", alignItems: "flex-start", background: "#f5f8fa", borderRadius: "12px", padding: "12px 14px", marginBottom: "16px" }}>
                   <span style={{ fontSize: "14px" }}>ℹ️</span>
                   <div style={{ fontSize: "13px", lineHeight: 1.5, color: MUTED }}>
-                    <b style={{ color: INK, textTransform: "capitalize" }}>{result.confidence} confidence.</b> This rating is an AI estimate from the product's details, not an audited score.
+                    <b style={{ color: INK, textTransform: "capitalize" }}>{result.confidence} confidence.</b> This impact rating is an AI estimate from the product's details, not an audited score.
                   </div>
                 </div>
               )}
