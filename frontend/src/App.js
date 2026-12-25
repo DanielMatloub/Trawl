@@ -1,14 +1,49 @@
 import { useState, useEffect, useRef } from "react";
 import { BrowserMultiFormatReader } from "@zxing/library";
 
-const scoreColor = (score) => {
-  if (score === "A") return { bg: "#e8f5e9", color: "#2e7d32" };
-  if (score === "B") return { bg: "#f1f8e9", color: "#558b2f" };
-  if (score === "C") return { bg: "#fff8e1", color: "#f57f17" };
-  if (score === "D") return { bg: "#fff3e0", color: "#e65100" };
-  if (score === "F") return { bg: "#fce4ec", color: "#c62828" };
-  return { bg: "#f5f5f5", color: "#888" };
+const GRADES = {
+  A: { bg: "#e6f6ec", color: "#1b7f3b", label: "Best choice" },
+  B: { bg: "#eef7e3", color: "#4c8a1c", label: "Good choice" },
+  C: { bg: "#fff6dd", color: "#a86a00", label: "Okay" },
+  D: { bg: "#ffeedd", color: "#c2500a", label: "Think twice" },
+  F: { bg: "#fde7ea", color: "#c0283d", label: "Avoid" },
 };
+const gradeInfo = (score) => GRADES[score] || { bg: "#eef2f5", color: "#6b7a86", label: "Unrated" };
+
+const ACCENT = "#0b6fa4";
+const INK = "#10222e";
+const MUTED = "#5d6f7c";
+const LINE = "#e3eaef";
+
+const GLOBAL_CSS = `
+  @keyframes trawl-spin { to { transform: rotate(360deg); } }
+  @keyframes trawl-rise { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .trawl-rise { animation: trawl-rise .28s ease-out; }
+  .trawl-btn { transition: transform .08s ease, opacity .15s ease; }
+  .trawl-btn:active { transform: scale(0.98); opacity: .92; }
+`;
+
+const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
+
+function Logo({ size = 28, color = ACCENT }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M3 16c4-7 10-9 16-6 3 1.5 5 3.5 7 6-2 2.5-4 4.5-7 6-6 3-12 1-16-6z" fill={color} />
+      <path d="M26 16l4-5v10l-4-5z" fill={color} />
+      <circle cx="10" cy="14" r="1.6" fill="#fff" />
+    </svg>
+  );
+}
+
+function Fact({ label, value }) {
+  if (!value) return null;
+  return (
+    <div style={{ background: "#f5f8fa", borderRadius: "12px", padding: "10px 12px", minWidth: 0 }}>
+      <div style={{ fontSize: "11px", letterSpacing: "0.04em", textTransform: "uppercase", color: MUTED, marginBottom: "3px" }}>{label}</div>
+      <div style={{ fontSize: "14px", fontWeight: 600, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{value}</div>
+    </div>
+  );
+}
 
 export default function App() {
   const [scanning, setScanning] = useState(false);
@@ -99,49 +134,56 @@ export default function App() {
   }
 
   const score = result?.sustainability_score;
-  const colors = scoreColor(score);
+  const grade = gradeInfo(score);
+
+  const cameraOn = scanning || loading;
+  const primaryBtn = { background: ACCENT, color: "#fff", border: "none", padding: "16px 28px", borderRadius: "14px", fontSize: "17px", fontWeight: 700, cursor: "pointer", width: "100%", fontFamily: FONT };
+  const darkBtn = { ...primaryBtn, background: INK };
 
   return (
-    <div style={{ height: "100vh", background: "#000", fontFamily: "sans-serif", display: "flex", flexDirection: "column", position: "relative", overflow: "hidden" }}>
+    <div style={{ height: "100vh", background: cameraOn ? "#000" : "#f4f8fb", fontFamily: FONT, color: INK, display: "flex", flexDirection: "column", position: "relative", overflow: "hidden" }}>
+      <style>{GLOBAL_CSS}</style>
 
       {/* Header */}
-      <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, padding: "16px 20px", background: "linear-gradient(to bottom, rgba(0,0,0,0.7), transparent)" }}>
-        <span style={{ color: "#fff", fontWeight: "700", fontSize: "20px" }}>Trawl</span>
+      <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, padding: "14px 18px", display: "flex", alignItems: "center", pointerEvents: "none" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", background: cameraOn ? "rgba(255,255,255,0.92)" : "transparent", padding: cameraOn ? "6px 12px" : "0", borderRadius: "999px" }}>
+          <Logo size={22} />
+          <span style={{ fontWeight: 800, fontSize: "18px", color: INK, letterSpacing: "-0.01em" }}>Trawl</span>
+        </div>
       </div>
 
       {/* Camera */}
-      <video ref={videoRef} style={{ width: "100%", height: "100%", objectFit: "cover", display: scanning || loading ? "block" : "none" }} />
+      <video ref={videoRef} playsInline muted style={{ width: "100%", height: "100%", objectFit: "cover", display: cameraOn ? "block" : "none" }} />
 
       {/* Landing */}
       {!scanning && !result && !loading && !error && !labelMode && (
-        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 10, padding: "24px" }}>
-          <div style={{ textAlign: "center", marginBottom: "48px" }}>
-            <div style={{ fontSize: "48px", marginBottom: "16px" }}>🐟</div>
-            <h1 style={{ color: "#fff", fontSize: "28px", fontWeight: "800", marginBottom: "8px" }}>Trawl</h1>
-            <p style={{ color: "rgba(255,255,255,0.7)", fontSize: "16px" }}>Scan a seafood barcode to see its environmental impact</p>
+        <div className="trawl-rise" style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 10, padding: "28px", textAlign: "center" }}>
+          <div style={{ width: "88px", height: "88px", borderRadius: "28px", background: "#fff", boxShadow: "0 10px 30px rgba(11,111,164,0.15)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "28px" }}>
+            <Logo size={52} />
           </div>
-          <button
-            onClick={() => setScanning(true)}
-            style={{ background: "#fff", color: "#222", border: "none", padding: "16px 32px", borderRadius: "14px", fontSize: "17px", fontWeight: "700", cursor: "pointer" }}
-          >
-            Scan a barcode
-          </button>
+          <h1 style={{ fontSize: "30px", fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 10px", maxWidth: "320px" }}>Know what's behind your seafood</h1>
+          <p style={{ color: MUTED, fontSize: "16px", lineHeight: 1.5, margin: "0 0 36px", maxWidth: "300px" }}>
+            Scan a barcode to see how it was caught and what that means for the ocean.
+          </p>
+          <div style={{ width: "100%", maxWidth: "320px" }}>
+            <button className="trawl-btn" onClick={() => setScanning(true)} style={primaryBtn}>Scan a barcode</button>
+          </div>
+          <p style={{ position: "absolute", bottom: "22px", left: 0, right: 0, color: "#8a99a5", fontSize: "12px", margin: 0 }}>
+            Ratings are estimates based on product data.
+          </p>
         </div>
       )}
 
       {/* Viewfinder */}
       {scanning && (
-        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 5 }}>
-          <div style={{ width: "240px", height: "160px", position: "relative" }}>
+        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 5, background: "rgba(0,0,0,0.25)" }}>
+          <div style={{ width: "260px", height: "170px", position: "relative" }}>
             {[["top", "left"], ["top", "right"], ["bottom", "left"], ["bottom", "right"]].map(([v, h], i) => (
-              <div key={i} style={{ position: "absolute", [v]: 0, [h]: 0, width: "24px", height: "24px", borderTop: v === "top" ? "3px solid #fff" : "none", borderBottom: v === "bottom" ? "3px solid #fff" : "none", borderLeft: h === "left" ? "3px solid #fff" : "none", borderRight: h === "right" ? "3px solid #fff" : "none" }} />
+              <div key={i} style={{ position: "absolute", [v]: 0, [h]: 0, width: "30px", height: "30px", borderTop: v === "top" ? "4px solid #fff" : "none", borderBottom: v === "bottom" ? "4px solid #fff" : "none", borderLeft: h === "left" ? "4px solid #fff" : "none", borderRight: h === "right" ? "4px solid #fff" : "none", borderRadius: v === "top" && h === "left" ? "10px 0 0 0" : v === "top" ? "0 10px 0 0" : h === "left" ? "0 0 0 10px" : "0 0 10px 0" }} />
             ))}
           </div>
-          <p style={{ color: "rgba(255,255,255,0.8)", fontSize: "14px", marginTop: "24px" }}>Point at a seafood barcode</p>
-          <button
-            onClick={() => setScanning(false)}
-            style={{ marginTop: "16px", background: "rgba(255,255,255,0.2)", color: "#fff", border: "1px solid rgba(255,255,255,0.4)", padding: "10px 20px", borderRadius: "10px", fontSize: "14px", cursor: "pointer" }}
-          >
+          <p style={{ color: "#fff", fontSize: "15px", marginTop: "26px", textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>Point at a seafood barcode</p>
+          <button className="trawl-btn" onClick={() => setScanning(false)} style={{ marginTop: "14px", background: "rgba(255,255,255,0.92)", color: INK, border: "none", padding: "11px 24px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>
             Cancel
           </button>
         </div>
@@ -149,10 +191,11 @@ export default function App() {
 
       {/* Loading */}
       {loading && (
-        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10, background: "rgba(0,0,0,0.6)" }}>
+        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 15, background: "rgba(244,248,251,0.94)" }}>
           <div style={{ textAlign: "center" }}>
-            <div style={{ color: "#fff", fontSize: "16px", marginBottom: "8px" }}>Analyzing...</div>
-            <div style={{ color: "rgba(255,255,255,0.6)", fontSize: "13px" }}>Looking up sustainability data</div>
+            <div style={{ width: "44px", height: "44px", border: `4px solid ${LINE}`, borderTopColor: ACCENT, borderRadius: "50%", animation: "trawl-spin 0.8s linear infinite", margin: "0 auto 18px" }} />
+            <div style={{ fontSize: "17px", fontWeight: 700, marginBottom: "4px" }}>Checking this product</div>
+            <div style={{ color: MUTED, fontSize: "14px" }}>Looking up sustainability data</div>
           </div>
         </div>
       )}
@@ -160,9 +203,9 @@ export default function App() {
       {/* Error */}
       {error && (
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10, padding: "24px" }}>
-          <div style={{ background: "#fff", borderRadius: "16px", padding: "24px", textAlign: "center" }}>
-            <p style={{ color: "#333", marginBottom: "16px" }}>{error}</p>
-            <button onClick={reset} style={{ background: "#222", color: "#fff", border: "none", padding: "10px 20px", borderRadius: "8px", cursor: "pointer" }}>Try Again</button>
+          <div className="trawl-rise" style={{ background: "#fff", borderRadius: "20px", padding: "26px", textAlign: "center", boxShadow: "0 10px 30px rgba(16,34,46,0.1)", maxWidth: "340px", width: "100%" }}>
+            <p style={{ color: INK, lineHeight: 1.5, margin: "0 0 18px" }}>{error}</p>
+            <button className="trawl-btn" onClick={reset} style={darkBtn}>Try again</button>
           </div>
         </div>
       )}
@@ -170,17 +213,17 @@ export default function App() {
       {/* Label photo fallback */}
       {labelMode && !loading && (
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10, padding: "24px" }}>
-          <div style={{ background: "#fff", borderRadius: "20px", padding: "28px", textAlign: "center", width: "100%", maxWidth: "340px" }}>
-            <div style={{ fontSize: "36px", marginBottom: "12px" }}>📷</div>
-            <h2 style={{ fontSize: "18px", fontWeight: "700", marginBottom: "8px" }}>Product not in database</h2>
-            <p style={{ color: "#666", fontSize: "14px", marginBottom: "24px" }}>
-              Help us build our database by photographing the product. We'll analyze it and save it for future scans.
+          <div className="trawl-rise" style={{ background: "#fff", borderRadius: "24px", padding: "28px 24px", textAlign: "center", width: "100%", maxWidth: "340px", boxShadow: "0 10px 30px rgba(16,34,46,0.1)" }}>
+            <div style={{ fontSize: "34px", marginBottom: "10px" }}>📷</div>
+            <h2 style={{ fontSize: "20px", fontWeight: 800, margin: "0 0 8px" }}>New to Trawl</h2>
+            <p style={{ color: MUTED, fontSize: "14px", lineHeight: 1.5, margin: "0 0 22px" }}>
+              We don't have this product yet. Photograph it with its packaging and we'll analyze it and save it for future scans.
             </p>
-            <label style={{ display: "block", background: "#222", color: "#fff", padding: "14px", borderRadius: "10px", fontSize: "15px", cursor: "pointer", marginBottom: "12px" }}>
-              Photograph the product + packaging
+            <label className="trawl-btn" style={{ display: "block", ...primaryBtn, boxSizing: "border-box", marginBottom: "10px", fontSize: "16px", padding: "15px" }}>
+              Photograph product + packaging
               <input type="file" accept="image/*" capture="environment" onChange={handleLabelPhoto} style={{ display: "none" }} />
             </label>
-            <button onClick={reset} style={{ background: "none", border: "none", color: "#888", fontSize: "14px", cursor: "pointer" }}>
+            <button onClick={reset} style={{ background: "none", border: "none", color: MUTED, fontSize: "14px", cursor: "pointer", padding: "8px", fontFamily: FONT }}>
               Skip
             </button>
           </div>
@@ -189,69 +232,78 @@ export default function App() {
 
       {/* Result */}
       {result && !loading && (
-        <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10, background: "#fff", borderRadius: "20px 20px 0 0", padding: "20px", maxHeight: "75vh", overflowY: "auto" }}>
-          <div style={{ width: "40px", height: "4px", background: "#ddd", borderRadius: "2px", margin: "0 auto 20px" }} />
+        <div className="trawl-rise" style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10, background: "#fff", borderRadius: "26px 26px 0 0", padding: "14px 20px calc(20px + env(safe-area-inset-bottom))", maxHeight: "86vh", overflowY: "auto", boxShadow: "0 -10px 40px rgba(16,34,46,0.12)" }}>
+          <div style={{ width: "40px", height: "4px", background: LINE, borderRadius: "2px", margin: "0 auto 18px" }} />
 
           {labelThanks && (
-            <div style={{ background: "#e8f5e9", borderRadius: "10px", padding: "12px 16px", marginBottom: "16px", textAlign: "center" }}>
-              <span style={{ fontSize: "16px" }}>🌊 </span>
-              <span style={{ fontSize: "14px", color: "#2e7d32", fontWeight: "600" }}>Thank you for helping build our database!</span>
+            <div style={{ background: "#e6f6ec", borderRadius: "12px", padding: "11px 14px", marginBottom: "16px", textAlign: "center" }}>
+              <span style={{ fontSize: "14px", color: "#1b7f3b", fontWeight: 600 }}>🌊 Thank you for helping build our database!</span>
             </div>
           )}
 
           {result.error === "limit_reached" ? (
-            <div style={{ textAlign: "center", padding: "16px" }}>
-              <div style={{ fontSize: "32px", marginBottom: "12px" }}>🔒</div>
-              <p style={{ fontWeight: "600", fontSize: "16px", marginBottom: "8px" }}>Daily limit reached</p>
-              <p style={{ color: "#666", fontSize: "14px", marginBottom: "20px" }}>{result.message}</p>
-              <button onClick={handleCheckout} style={{ background: "#222", color: "#fff", border: "none", padding: "12px 24px", borderRadius: "8px", fontSize: "15px", cursor: "pointer", width: "100%" }}>
-                Unlock unlimited — $5
-              </button>
+            <div style={{ textAlign: "center", padding: "12px 4px" }}>
+              <div style={{ fontSize: "32px", marginBottom: "10px" }}>🔒</div>
+              <p style={{ fontWeight: 800, fontSize: "18px", margin: "0 0 8px" }}>Daily limit reached</p>
+              <p style={{ color: MUTED, fontSize: "14px", lineHeight: 1.5, margin: "0 0 20px" }}>{result.message}</p>
+              <button className="trawl-btn" onClick={handleCheckout} style={primaryBtn}>Unlock unlimited — $5</button>
             </div>
           ) : result.error ? (
-            <div style={{ textAlign: "center", padding: "16px" }}>
-              <p style={{ color: "#888" }}>{result.message}</p>
-              <button onClick={reset} style={{ marginTop: "16px", background: "#222", color: "#fff", border: "none", padding: "10px 20px", borderRadius: "8px", cursor: "pointer" }}>Try Again</button>
+            <div style={{ textAlign: "center", padding: "12px 4px" }}>
+              <p style={{ color: MUTED, lineHeight: 1.5, margin: "0 0 16px" }}>{result.message}</p>
+              <button className="trawl-btn" onClick={reset} style={darkBtn}>Try again</button>
             </div>
           ) : (
             <>
-              <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "16px" }}>
-                <div style={{ width: "56px", height: "56px", borderRadius: "14px", background: colors.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  <span style={{ fontSize: "28px", fontWeight: "800", color: colors.color }}>{score}</span>
+              {/* Grade hero */}
+              <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "18px" }}>
+                <div style={{ width: "76px", height: "76px", borderRadius: "22px", background: grade.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <span style={{ fontSize: "40px", fontWeight: 800, color: grade.color, lineHeight: 1 }}>{score || "?"}</span>
                 </div>
-                <div>
-                  <div style={{ fontWeight: "700", fontSize: "16px" }}>{result.product_name}</div>
-                  <div style={{ color: "#888", fontSize: "13px" }}>{result.brand}</div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: "inline-block", fontSize: "12px", fontWeight: 700, color: grade.color, background: grade.bg, padding: "3px 10px", borderRadius: "999px", marginBottom: "6px" }}>{grade.label}</div>
+                  <div style={{ fontWeight: 800, fontSize: "18px", lineHeight: 1.25, letterSpacing: "-0.01em", overflowWrap: "anywhere" }}>{result.product_name}</div>
+                  {result.brand && <div style={{ color: MUTED, fontSize: "14px", marginTop: "2px" }}>{result.brand}</div>}
                 </div>
               </div>
 
-              <div style={{ background: "#f9f9f9", borderRadius: "12px", padding: "14px", marginBottom: "14px", fontSize: "13px", lineHeight: "2" }}>
-                {result.species && <div><span style={{ color: "#888" }}>Species</span><span style={{ float: "right", fontWeight: "600" }}>{result.species}</span></div>}
-                {result.fishing_method && <div><span style={{ color: "#888" }}>Fishing method</span><span style={{ float: "right" }}>{result.fishing_method}</span></div>}
-                {result.origin_country && <div><span style={{ color: "#888" }}>Origin</span><span style={{ float: "right" }}>{result.origin_country}</span></div>}
-                {result.certifications && <div><span style={{ color: "#888" }}>Certifications</span><span style={{ float: "right" }}>{result.certifications}</span></div>}
-                {result.confidence && <div><span style={{ color: "#888" }}>Confidence</span><span style={{ float: "right", textTransform: "capitalize" }}>{result.confidence}</span></div>}
+              {/* Facts */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "18px" }}>
+                <Fact label="Species" value={result.species} />
+                <Fact label="Fishing method" value={result.fishing_method} />
+                <Fact label="Origin" value={result.origin_country} />
+                <Fact label="Certifications" value={result.certifications} />
               </div>
 
-              <div style={{ fontSize: "14px", lineHeight: "1.7", color: "#333", marginBottom: "20px" }}>
+              {/* Impact */}
+              <div style={{ fontSize: "12px", letterSpacing: "0.04em", textTransform: "uppercase", color: MUTED, marginBottom: "6px" }}>Environmental impact</div>
+              <div style={{ fontSize: "15px", lineHeight: 1.65, color: "#24373f", marginBottom: "18px" }}>
                 {result.environmental_impact}
               </div>
 
+              {/* Confidence note */}
+              {result.confidence && (
+                <div style={{ display: "flex", gap: "10px", alignItems: "flex-start", background: "#f5f8fa", borderRadius: "12px", padding: "12px 14px", marginBottom: "16px" }}>
+                  <span style={{ fontSize: "14px" }}>ℹ️</span>
+                  <div style={{ fontSize: "13px", lineHeight: 1.5, color: MUTED }}>
+                    <b style={{ color: INK, textTransform: "capitalize" }}>{result.confidence} confidence.</b> This rating is an AI estimate from the product's details, not an audited score.
+                  </div>
+                </div>
+              )}
+
               {result.cached && (
-                <div style={{ fontSize: "11px", color: "#aaa", marginBottom: "12px" }}>
-                  ⚡ Instant result from Trawl database · Last updated {result.last_updated?.split("T")[0]}
+                <div style={{ fontSize: "12px", color: "#8a99a5", marginBottom: "12px" }}>
+                  ⚡ Instant result · Last updated {result.last_updated?.split("T")[0]}
                 </div>
               )}
 
               {result.scans_remaining !== undefined && result.scans_remaining <= 3 && (
-                <p style={{ color: "#888", fontSize: "12px", marginBottom: "12px" }}>
+                <p style={{ color: MUTED, fontSize: "13px", margin: "0 0 12px" }}>
                   {result.scans_remaining} free {result.scans_remaining === 1 ? "scan" : "scans"} remaining today.
                 </p>
               )}
 
-              <button onClick={reset} style={{ width: "100%", padding: "14px", borderRadius: "10px", background: "#222", color: "#fff", border: "none", fontSize: "15px", cursor: "pointer" }}>
-                Scan another
-              </button>
+              <button className="trawl-btn" onClick={reset} style={darkBtn}>Scan another</button>
             </>
           )}
         </div>
