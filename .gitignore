@@ -6,3 +6,5 @@ frontend/build
 usda/
 backend/batch_id.txt
 backend/batch_meta.json
+_to_delete/
+fishwatch_test.json
