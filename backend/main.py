@@ -36,6 +36,32 @@ def get_db():
         return psycopg2.connect(db_url)
     return psycopg2.connect(host="localhost", dbname="trawl", user="postgres", password="pass")
 
+def ensure_schema():
+    """Idempotent: adds the columns/tables the trust features need."""
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified BOOLEAN DEFAULT FALSE")
+        cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified_source TEXT")
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS trawl_reports (
+                id SERIAL PRIMARY KEY,
+                barcode TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                note TEXT,
+                ip TEXT,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        """)
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"ensure_schema error: {e}")
+
+@app.on_event("startup")
+def on_startup():
+    ensure_schema()
+
 def get_ip_usage(ip: str):
     conn = get_db()
     cur = conn.cursor()
@@ -65,7 +91,8 @@ def get_cached_product(barcode: str):
     cur = conn.cursor()
     cur.execute("""
         SELECT product_name, brand, species, origin_country, fishing_method,
-               sustainability_score, environmental_impact, certifications, confidence, last_updated
+               sustainability_score, environmental_impact, certifications, confidence, last_updated,
+               COALESCE(verified, FALSE), verified_source
         FROM trawl_products WHERE barcode = %s
     """, (barcode,))
     row = cur.fetchone()
@@ -252,6 +279,8 @@ def scan_barcode(barcode: str, request: Request):
             "certifications": cached[7],
             "confidence": cached[8],
             "last_updated": str(cached[9]),
+            "verified": bool(cached[10]),
+            "verified_source": cached[11],
             "cached": True,
             "scans_remaining": FREE_LIMIT - scan_count - 1
         }
@@ -302,6 +331,32 @@ async def scan_label(req: LabelScanRequest, request: Request):
         "scans_remaining": FREE_LIMIT - scan_count - 1
     }
 
+REPORT_REASONS = {"wrong_species", "wrong_method_origin", "rating_off", "not_seafood", "other"}
+
+class ReportRequest(BaseModel):
+    barcode: str
+    reason: str
+    note: str = ""
+
+@app.post("/report")
+def report_problem(req: ReportRequest, request: Request):
+    if req.reason not in REPORT_REASONS or not req.barcode.strip():
+        return {"error": "invalid", "message": "Invalid report."}
+    ip = request.headers.get("x-forwarded-for", request.client.host)
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM trawl_reports WHERE ip = %s AND created_at > NOW() - INTERVAL '1 day'", (ip,))
+    if cur.fetchone()[0] >= 20:
+        conn.close()
+        return {"error": "too_many", "message": "Too many reports today. Thanks for your help."}
+    cur.execute(
+        "INSERT INTO trawl_reports (barcode, reason, note, ip) VALUES (%s, %s, %s, %s)",
+        (req.barcode.strip()[:32], req.reason, (req.note or "")[:500], ip),
+    )
+    conn.commit()
+    conn.close()
+    return {"ok": True}
+
 @app.post("/create-checkout-session")
 async def create_checkout_session(request: Request):
     ip = request.headers.get("x-forwarded-for", request.client.host)
@@ -334,6 +389,7 @@ def check_staleness(request: Request):
         SELECT barcode, species, fishing_method, origin_country, last_updated
         FROM trawl_products
         WHERE last_updated < NOW() - INTERVAL '90 days'
+          AND NOT COALESCE(verified, FALSE)
         ORDER BY last_updated ASC
         LIMIT 20
     """)

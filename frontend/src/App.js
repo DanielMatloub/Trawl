@@ -52,6 +52,11 @@ export default function App() {
   const [lastBarcode, setLastBarcode] = useState(null);
   const [labelMode, setLabelMode] = useState(false);
   const [labelThanks, setLabelThanks] = useState(false);
+  const [showMethod, setShowMethod] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  const [reportReason, setReportReason] = useState(null);
+  const [reportNote, setReportNote] = useState("");
+  const [reportState, setReportState] = useState("idle"); // idle | sending | done | error
   const videoRef = useRef(null);
 
   useEffect(() => {
@@ -123,6 +128,29 @@ export default function App() {
     window.location.href = data.url;
   }
 
+  async function submitReport() {
+    if (!reportReason || !lastBarcode) return;
+    setReportState("sending");
+    try {
+      const res = await fetch("https://trawl-production-1443.up.railway.app/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ barcode: lastBarcode, reason: reportReason, note: reportNote.trim() })
+      });
+      const data = await res.json();
+      setReportState(data.ok ? "done" : "error");
+    } catch (e) {
+      setReportState("error");
+    }
+  }
+
+  function closeReport() {
+    setShowReport(false);
+    setReportReason(null);
+    setReportNote("");
+    setReportState("idle");
+  }
+
   function reset() {
     setResult(null);
     setError(null);
@@ -130,6 +158,8 @@ export default function App() {
     setLabelMode(false);
     setLastBarcode(null);
     setLabelThanks(false);
+    setShowMethod(false);
+    closeReport();
   }
 
   const score = result?.sustainability_score;
@@ -267,7 +297,14 @@ export default function App() {
             <>
               {/* Ocean impact hero */}
               <div style={{ background: grade.bg, borderRadius: "18px", padding: "16px 18px", marginBottom: "14px" }}>
-                <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "4px" }}>Ocean impact</div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                  <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED }}>Ocean impact</div>
+                  {result.verified ? (
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#0e7c86", background: "#fff", padding: "3px 9px", borderRadius: "999px", maxWidth: "62%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>✓ Verified{result.verified_source ? ` · ${result.verified_source}` : ""}</div>
+                  ) : (
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: MUTED, background: "rgba(255,255,255,0.7)", padding: "3px 9px", borderRadius: "999px" }}>AI estimate</div>
+                  )}
+                </div>
                 <div style={{ fontSize: "24px", fontWeight: 800, letterSpacing: "-0.02em", color: grade.color, marginBottom: "12px" }}>{grade.label}</div>
                 <div style={{ display: "flex", gap: "5px" }} role="img" aria-label={`Impact level ${grade.level} of 5`}>
                   {[1, 2, 3, 4, 5].map((n) => (
@@ -313,6 +350,15 @@ export default function App() {
                 </div>
               )}
 
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                <button className="trawl-btn" onClick={() => setShowMethod(true)} style={{ background: "none", border: "none", color: ACCENT, fontSize: "14px", fontWeight: 600, cursor: "pointer", padding: "4px 0", fontFamily: FONT }}>
+                  How we rate this →
+                </button>
+                <button className="trawl-btn" onClick={() => setShowReport(true)} style={{ background: "none", border: "none", color: MUTED, fontSize: "14px", fontWeight: 600, cursor: "pointer", padding: "4px 0", fontFamily: FONT }}>
+                  Wrong info?
+                </button>
+              </div>
+
               {result.cached && (
                 <div style={{ fontSize: "12px", color: "#8a99a5", marginBottom: "12px" }}>
                   ⚡ Instant result · Last updated {result.last_updated?.split("T")[0]}
@@ -328,6 +374,97 @@ export default function App() {
               <button className="trawl-btn" onClick={reset} style={darkBtn}>Scan another</button>
             </>
           )}
+        </div>
+      )}
+
+      {/* How we rate this */}
+      {showMethod && (
+        <div onClick={() => setShowMethod(false)} style={{ position: "absolute", inset: 0, zIndex: 40, background: "rgba(16,34,46,0.45)", display: "flex", alignItems: "flex-end" }}>
+          <div className="trawl-rise" onClick={(e) => e.stopPropagation()} style={{ background: "#fff", width: "100%", borderRadius: "26px 26px 0 0", padding: "14px 20px calc(24px + env(safe-area-inset-bottom))", maxHeight: "88vh", overflowY: "auto" }}>
+            <div style={{ width: "40px", height: "4px", background: LINE, borderRadius: "2px", margin: "0 auto 16px" }} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+              <h2 style={{ fontSize: "22px", fontWeight: 800, letterSpacing: "-0.02em", margin: 0 }}>How we rate seafood</h2>
+              <button onClick={() => setShowMethod(false)} aria-label="Close" style={{ background: "#f5f8fa", border: "none", width: "34px", height: "34px", borderRadius: "50%", cursor: "pointer", fontSize: "18px", color: MUTED }}>×</button>
+            </div>
+            <p style={{ color: MUTED, fontSize: "15px", lineHeight: 1.6, margin: "0 0 18px" }}>
+              Trawl estimates a product's ocean impact from what we know about it: the species, how it was caught, where it comes from, and any sustainability certifications.
+            </p>
+
+            <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "8px" }}>The five levels</div>
+            <div style={{ display: "grid", gap: "6px", marginBottom: "20px" }}>
+              {["A", "B", "C", "D", "F"].map((g) => {
+                const info = IMPACT[g];
+                return (
+                  <div key={g} style={{ display: "flex", alignItems: "center", gap: "12px", background: info.bg, borderRadius: "12px", padding: "10px 12px" }}>
+                    <div style={{ display: "flex", gap: "3px", width: "70px", flexShrink: 0 }}>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <div key={n} style={{ flex: 1, height: "6px", borderRadius: "3px", background: n <= info.level ? info.color : "rgba(16,34,46,0.12)" }} />
+                      ))}
+                    </div>
+                    <span style={{ fontSize: "14px", fontWeight: 700, color: info.color }}>{info.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "6px" }}>What we look at</div>
+            <ul style={{ margin: "0 0 20px", paddingLeft: "18px", color: "#24373f", fontSize: "15px", lineHeight: 1.65 }}>
+              <li><b>How it was caught.</b> Some methods harm other marine life and the seafloor more than others.</li>
+              <li><b>The species.</b> Some fish and shellfish are overfished or slow to recover.</li>
+              <li><b>Where it's from.</b> Fisheries differ in how well they're managed.</li>
+              <li><b>Certifications.</b> Labels like MSC or ASC count when the product shows them.</li>
+            </ul>
+
+            <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "6px" }}>What to keep in mind</div>
+            <div style={{ background: "#f5f8fa", borderRadius: "14px", padding: "14px 16px", fontSize: "14px", lineHeight: 1.65, color: "#24373f" }}>
+              Ratings are AI estimates from product details and general fisheries knowledge. They aren't audited, and they don't replace guides like Seafood Watch or the MSC. When the product data doesn't say how or where something was caught, we show "Unknown" and the confidence is lower. Product details come from public databases such as USDA FoodData Central and Open Food Facts, and from photos people contribute.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Report a problem */}
+      {showReport && (
+        <div onClick={closeReport} style={{ position: "absolute", inset: 0, zIndex: 40, background: "rgba(16,34,46,0.45)", display: "flex", alignItems: "flex-end" }}>
+          <div className="trawl-rise" onClick={(e) => e.stopPropagation()} style={{ background: "#fff", width: "100%", borderRadius: "26px 26px 0 0", padding: "14px 20px calc(24px + env(safe-area-inset-bottom))", maxHeight: "88vh", overflowY: "auto" }}>
+            <div style={{ width: "40px", height: "4px", background: LINE, borderRadius: "2px", margin: "0 auto 16px" }} />
+            {reportState === "done" ? (
+              <div style={{ textAlign: "center", padding: "10px 0 6px" }}>
+                <div style={{ fontSize: "34px", marginBottom: "8px" }}>🌊</div>
+                <h2 style={{ fontSize: "20px", fontWeight: 800, margin: "0 0 8px" }}>Thanks for the report</h2>
+                <p style={{ color: MUTED, fontSize: "15px", lineHeight: 1.6, margin: "0 0 20px" }}>We'll review this product and fix the rating if it's wrong.</p>
+                <button className="trawl-btn" onClick={closeReport} style={darkBtn}>Done</button>
+              </div>
+            ) : (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                  <h2 style={{ fontSize: "22px", fontWeight: 800, letterSpacing: "-0.02em", margin: 0 }}>What's wrong?</h2>
+                  <button onClick={closeReport} aria-label="Close" style={{ background: "#f5f8fa", border: "none", width: "34px", height: "34px", borderRadius: "50%", cursor: "pointer", fontSize: "18px", color: MUTED }}>×</button>
+                </div>
+                <p style={{ color: MUTED, fontSize: "14px", lineHeight: 1.5, margin: "0 0 14px" }}>Ratings are AI estimates, so your reports help us correct them.</p>
+                <div style={{ display: "grid", gap: "8px", marginBottom: "14px" }}>
+                  {[["wrong_species", "Wrong species"], ["wrong_method_origin", "Wrong fishing method or origin"], ["rating_off", "The impact rating seems off"], ["not_seafood", "This isn't a seafood product"], ["other", "Something else"]].map(([key, label]) => (
+                    <button key={key} onClick={() => setReportReason(key)} style={{ textAlign: "left", background: reportReason === key ? "#e3f3f4" : "#f5f8fa", border: reportReason === key ? `2px solid ${ACCENT}` : "2px solid transparent", color: INK, padding: "13px 14px", borderRadius: "12px", fontSize: "15px", fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  value={reportNote}
+                  onChange={(e) => setReportNote(e.target.value.slice(0, 300))}
+                  placeholder="Add details (optional)"
+                  rows={3}
+                  style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${LINE}`, borderRadius: "12px", padding: "12px", fontSize: "15px", fontFamily: FONT, resize: "none", marginBottom: "14px", outline: "none" }}
+                />
+                {reportState === "error" && (
+                  <p style={{ color: "#a23a3a", fontSize: "14px", margin: "0 0 12px" }}>Couldn't send that. Please try again.</p>
+                )}
+                <button className="trawl-btn" onClick={submitReport} disabled={!reportReason || reportState === "sending"} style={{ ...primaryBtn, opacity: !reportReason || reportState === "sending" ? 0.5 : 1 }}>
+                  {reportState === "sending" ? "Sending..." : "Send report"}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
     </div>
