@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { StaticPage, FooterLinks, pageFromHash } from "./pages";
 import { BrowserMultiFormatReader } from "@zxing/library";
 
 const IMPACT = {
@@ -96,6 +97,12 @@ function Fact({ label, value }) {
 }
 
 export default function App() {
+  const [page, setPage] = useState(() => pageFromHash(window.location.hash));
+  useEffect(() => {
+    const onHash = () => { setPage(pageFromHash(window.location.hash)); window.scrollTo(0, 0); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -371,6 +378,7 @@ export default function App() {
   const score = result?.sustainability_score;
   const grade = gradeInfo(score);
 
+  if (page) return <StaticPage page={page} api={API} />;
   const cameraOn = scanning || loading;
   const primaryBtn = { background: ACCENT, color: "#fff", border: "none", padding: "16px 28px", borderRadius: "14px", fontSize: "17px", fontWeight: 700, cursor: "pointer", width: "100%", fontFamily: FONT };
   const darkBtn = { ...primaryBtn, background: INK };
@@ -447,7 +455,8 @@ export default function App() {
             </div>
           )}
           <p style={{ position: "absolute", bottom: "22px", left: 0, right: 0, color: "#8a99a5", fontSize: "12px", margin: 0 }}>
-            Ratings are estimates based on product data.
+            Ratings are estimates based on product data.<br />
+            <FooterLinks />
           </p>
         </div>
       )}

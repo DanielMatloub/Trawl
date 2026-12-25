@@ -84,6 +84,16 @@ def ensure_schema():
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS last_checked TIMESTAMPTZ")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS grade_note TEXT")
         cur.execute("""
+            CREATE TABLE IF NOT EXISTS trawl_messages (
+                id SERIAL PRIMARY KEY,
+                topic TEXT,
+                email TEXT,
+                message TEXT NOT NULL,
+                ip TEXT,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        """)
+        cur.execute("""
             CREATE TABLE IF NOT EXISTS trawl_unlocks (
                 token TEXT PRIMARY KEY,
                 session_id TEXT UNIQUE NOT NULL,
@@ -485,6 +495,64 @@ async def stripe_webhook(request: Request):
         if s.get("payment_status") == "paid":
             issue_unlock(s["id"], (s.get("customer_details") or {}).get("email"))
     return {"ok": True}
+
+def notify_owner(topic: str, email: str, msg: str):
+    """Email the site owner about a new message. Best effort: the message is already saved."""
+    key = os.getenv("RESEND_API_KEY")
+    to = os.getenv("NOTIFY_EMAIL")
+    if not key or not to:
+        return
+    try:
+        requests.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {key}"},
+            json={
+                "from": os.getenv("NOTIFY_FROM", "Trawl <onboarding@resend.dev>"),
+                "to": [to],
+                "reply_to": email,
+                "subject": f"[Trawl] {topic}",
+                "text": f"Topic: {topic}\nFrom: {email}\n\n{msg}",
+            },
+            timeout=8,
+        )
+    except Exception as e:
+        print(f"notify error: {e}")
+
+
+CONTACT_TOPICS = {"General", "Database access", "Billing or refund", "Data removal", "Report a problem"}
+
+
+class ContactRequest(BaseModel):
+    topic: str = "General"
+    email: str = ""
+    message: str
+    website: str = ""  # honeypot: real people leave this empty
+
+
+@app.post("/contact")
+def contact(req: ContactRequest, request: Request):
+    if req.website.strip():
+        return {"ok": True}  # bot: pretend it worked
+    msg = req.message.strip()
+    email = req.email.strip()
+    if len(msg) < 10 or len(msg) > 2000:
+        return {"error": "invalid", "message": "Please write a message between 10 and 2000 characters."}
+    if "@" not in email or "." not in email.split("@")[-1] or len(email) > 200:
+        return {"error": "invalid", "message": "Please enter an email address so we can reply."}
+    topic = req.topic if req.topic in CONTACT_TOPICS else "General"
+    ip = request.headers.get("x-forwarded-for", request.client.host)
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM trawl_messages WHERE ip = %s AND created_at > NOW() - INTERVAL '1 day'", (ip,))
+    if cur.fetchone()[0] >= 5:
+        conn.close()
+        return {"error": "too_many", "message": "You've sent a few messages today. Please try again tomorrow."}
+    cur.execute("INSERT INTO trawl_messages (topic, email, message, ip) VALUES (%s, %s, %s, %s)", (topic, email, msg, ip))
+    conn.commit()
+    conn.close()
+    notify_owner(topic, email, msg)
+    return {"ok": True}
+
 
 @app.post("/agent/check-staleness")
 def check_staleness(request: Request):
