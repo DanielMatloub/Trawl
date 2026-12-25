@@ -32,6 +32,16 @@ const GLOBAL_CSS = `
 
 const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
 
+const HISTORY_KEY = "trawl_history_v1";
+function loadHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch (e) {
+    return [];
+  }
+}
+
 function Logo({ size = 28, color = ACCENT }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -60,6 +70,13 @@ export default function App() {
   const [labelMode, setLabelMode] = useState(false);
   const [labelThanks, setLabelThanks] = useState(false);
   const [showMethod, setShowMethod] = useState(false);
+  const [showManual, setShowManual] = useState(false);
+  const [manualCode, setManualCode] = useState("");
+  const [manualError, setManualError] = useState("");
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [shareMsg, setShareMsg] = useState("");
+  const [history, setHistory] = useState(loadHistory);
   const [showReport, setShowReport] = useState(false);
   const [reportReason, setReportReason] = useState(null);
   const [reportNote, setReportNote] = useState("");
@@ -81,6 +98,76 @@ export default function App() {
     return () => reader.reset();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanning]);
+
+  function saveHistory(barcode, data) {
+    if (!barcode || !data || data.error || !data.product_name) return;
+    const entry = { barcode, name: data.product_name, brand: data.brand || "", score: data.sustainability_score, ts: Date.now(), result: data };
+    const next = [entry, ...history.filter((h) => h.barcode !== barcode)].slice(0, 20);
+    setHistory(next);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch (e) {}
+  }
+
+  function clearHistory() {
+    setHistory([]);
+    try { localStorage.removeItem(HISTORY_KEY); } catch (e) {}
+  }
+
+  function openHistory(h) {
+    setLastBarcode(h.barcode);
+    setLabelThanks(false);
+    setResult({ ...h.result, cached: true, scans_remaining: undefined });
+  }
+
+  function checkTorch() {
+    try {
+      const track = videoRef.current && videoRef.current.srcObject && videoRef.current.srcObject.getVideoTracks()[0];
+      const caps = track && track.getCapabilities ? track.getCapabilities() : null;
+      setTorchSupported(!!(caps && caps.torch));
+    } catch (e) {}
+  }
+
+  async function toggleTorch() {
+    try {
+      const track = videoRef.current.srcObject.getVideoTracks()[0];
+      const next = !torchOn;
+      await track.applyConstraints({ advanced: [{ torch: next }] });
+      setTorchOn(next);
+    } catch (e) {}
+  }
+
+  function scanAnother() {
+    reset();
+    setTorchOn(false);
+    setTorchSupported(false);
+    ensureAudio();
+    setScanning(true);
+  }
+
+  function submitManual() {
+    const code = manualCode.replace(/\D/g, "");
+    if (code.length < 8 || code.length > 14) {
+      setManualError("Enter the 8 to 14 digit number printed under the barcode.");
+      return;
+    }
+    setShowManual(false);
+    setManualCode("");
+    setManualError("");
+    handleBarcode(code);
+  }
+
+  async function shareResult() {
+    const info = gradeInfo(result.sustainability_score);
+    const text = `${result.product_name}: ${info.label.toLowerCase()} for the ocean (AI estimate). Caught by ${result.fishing_method || "an unknown method"}. Checked with Trawl.`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Trawl", text, url: window.location.origin });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(`${text} ${window.location.origin}`);
+        setShareMsg("Copied!");
+        setTimeout(() => setShareMsg(""), 2000);
+      }
+    } catch (e) {}
+  }
 
   function ensureAudio() {
     try {
@@ -129,6 +216,7 @@ export default function App() {
         return;
       }
       setResult(data);
+      saveHistory(barcode, data);
     } catch (e) {
       setResult({ error: "something_wrong", message: "Something went wrong. Try again." });
     }
@@ -152,6 +240,7 @@ export default function App() {
         });
         const data = await res.json();
         setResult(data);
+        saveHistory(lastBarcode, data);
         setLabelThanks(true);
       } catch (e) {
         setResult({ error: "something_wrong", message: "Something went wrong. Try again." });
@@ -198,6 +287,7 @@ export default function App() {
     setLastBarcode(null);
     setLabelThanks(false);
     setShowMethod(false);
+    setShowManual(false);
     closeReport();
   }
 
@@ -232,7 +322,7 @@ export default function App() {
       </div>
 
       {/* Camera */}
-      <video ref={videoRef} playsInline muted style={{ width: "100%", height: "100%", objectFit: "cover", display: cameraOn ? "block" : "none" }} />
+      <video ref={videoRef} playsInline muted onPlaying={checkTorch} style={{ width: "100%", height: "100%", objectFit: "cover", display: cameraOn ? "block" : "none" }} />
 
       {/* Landing */}
       {!scanning && !result && !loading && !error && !labelMode && (
@@ -245,8 +335,30 @@ export default function App() {
             Scan a barcode to learn how it was caught and what that means for marine life.
           </p>
           <div style={{ width: "100%", maxWidth: "320px" }}>
-            <button className="trawl-btn" onClick={() => { ensureAudio(); setScanning(true); }} style={primaryBtn}>Scan a barcode</button>
+            <button className="trawl-btn" onClick={() => { ensureAudio(); setTorchOn(false); setTorchSupported(false); setScanning(true); }} style={primaryBtn}>Scan a barcode</button>
           </div>
+          {history.length > 0 && (
+            <div style={{ width: "100%", maxWidth: "320px", marginTop: "26px", textAlign: "left" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <span style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED }}>Recent scans</span>
+                <button onClick={clearHistory} style={{ background: "none", border: "none", color: MUTED, fontSize: "12px", cursor: "pointer", padding: "4px 0", fontFamily: FONT }}>Clear</button>
+              </div>
+              <div style={{ display: "grid", gap: "6px" }}>
+                {history.slice(0, 3).map((h) => {
+                  const info = gradeInfo(h.score);
+                  return (
+                    <button key={h.barcode} className="trawl-btn" onClick={() => openHistory(h)} style={{ display: "flex", alignItems: "center", gap: "12px", background: "#fff", border: `1px solid ${LINE}`, borderRadius: "14px", padding: "11px 14px", cursor: "pointer", textAlign: "left", fontFamily: FONT }}>
+                      <span style={{ width: "10px", height: "10px", borderRadius: "50%", background: info.color, flexShrink: 0 }} />
+                      <span style={{ minWidth: 0, flex: 1 }}>
+                        <span style={{ display: "block", fontSize: "14px", fontWeight: 600, color: INK, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{h.name}</span>
+                        <span style={{ display: "block", fontSize: "12px", color: MUTED }}>{info.label}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <p style={{ position: "absolute", bottom: "22px", left: 0, right: 0, color: "#8a99a5", fontSize: "12px", margin: 0 }}>
             Ratings are estimates based on product data.
           </p>
@@ -263,8 +375,14 @@ export default function App() {
             <div className="trawl-scanline" style={{ position: "absolute", left: "8px", right: "8px", height: "2px", background: "rgba(255,255,255,0.9)", borderRadius: "2px", boxShadow: "0 0 8px rgba(255,255,255,0.8)" }} />
           </div>
           <p style={{ color: "#fff", fontSize: "15px", marginTop: "26px", textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>Point at a seafood barcode</p>
-          <button className="trawl-btn" onClick={() => setScanning(false)} style={{ marginTop: "14px", background: "rgba(255,255,255,0.92)", color: INK, border: "none", padding: "11px 24px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>
-            Cancel
+          <div style={{ display: "flex", gap: "10px", marginTop: "14px" }}>
+            <button className="trawl-btn" onClick={() => setScanning(false)} style={{ background: "rgba(255,255,255,0.92)", color: INK, border: "none", padding: "11px 20px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Cancel</button>
+            {torchSupported && (
+              <button className="trawl-btn" onClick={toggleTorch} aria-pressed={torchOn} style={{ background: "rgba(255,255,255,0.92)", color: INK, border: "none", padding: "11px 20px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT, background: torchOn ? "#ffd84d" : "rgba(255,255,255,0.92)" }}>{torchOn ? "Flashlight on" : "Flashlight"}</button>
+            )}
+          </div>
+          <button className="trawl-btn" onClick={() => { setScanning(false); setShowManual(true); }} style={{ marginTop: "14px", background: "none", border: "none", color: "#fff", fontSize: "14px", fontWeight: 600, textDecoration: "underline", cursor: "pointer", fontFamily: FONT, textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>
+            Type the barcode instead
           </button>
         </div>
       )}
@@ -425,7 +543,10 @@ export default function App() {
                 </p>
               )}
 
-              <button className="trawl-btn" onClick={reset} style={darkBtn}>Scan another</button>
+              <div style={{ display: "flex", gap: "10px" }}>
+                <button className="trawl-btn" onClick={shareResult} style={{ ...darkBtn, background: "#eef3f6", color: INK, width: "auto", padding: "16px 22px" }}>{shareMsg || "Share"}</button>
+                <button className="trawl-btn" onClick={scanAnother} style={{ ...darkBtn, width: "auto", flex: 1 }}>Scan another</button>
+              </div>
             </>
           )}
         </div>
@@ -518,6 +639,30 @@ export default function App() {
                 </button>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Manual barcode entry */}
+      {showManual && (
+        <div onClick={() => { setShowManual(false); setManualError(""); }} style={{ position: "absolute", inset: 0, zIndex: 40, background: "rgba(16,34,46,0.45)", display: "flex", alignItems: "flex-end" }}>
+          <div className="trawl-rise" onClick={(e) => e.stopPropagation()} style={{ background: "#fff", width: "100%", borderRadius: "26px 26px 0 0", padding: "14px 20px calc(24px + env(safe-area-inset-bottom))" }}>
+            <div style={{ width: "40px", height: "4px", background: LINE, borderRadius: "2px", margin: "0 auto 16px" }} />
+            <h2 style={{ fontSize: "22px", fontWeight: 800, letterSpacing: "-0.02em", margin: "0 0 6px" }}>Type the barcode</h2>
+            <p style={{ color: MUTED, fontSize: "14px", lineHeight: 1.5, margin: "0 0 14px" }}>Enter the number printed under the barcode.</p>
+            <input
+              value={manualCode}
+              onChange={(e) => { setManualCode(e.target.value.replace(/\D/g, "").slice(0, 14)); setManualError(""); }}
+              onKeyDown={(e) => { if (e.key === "Enter") submitManual(); }}
+              inputMode="numeric"
+              placeholder="e.g. 044400176002"
+              aria-label="Barcode number"
+              aria-describedby="manual-error"
+              autoFocus
+              style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${LINE}`, borderRadius: "12px", padding: "14px", fontSize: "18px", letterSpacing: "0.06em", fontFamily: FONT, outline: "none", marginBottom: "8px" }}
+            />
+            <div id="manual-error" aria-live="polite" style={{ color: "#a23a3a", fontSize: "13px", minHeight: "18px", marginBottom: "10px" }}>{manualError}</div>
+            <button className="trawl-btn" onClick={submitManual} style={primaryBtn}>Look up</button>
           </div>
         </div>
       )}
