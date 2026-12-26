@@ -470,7 +470,7 @@ def claim_session(req: ClaimRequest):
     if not sid.startswith("cs_") or len(sid) > 200:
         return {"error": "invalid", "message": "That payment link isn't valid."}
     try:
-        session = stripe.checkout.Session.retrieve(sid)
+        session = stripe.checkout.Session.retrieve(sid).to_dict()
     except Exception as e:
         print(f"claim retrieve error: {e}")
         return {"error": "invalid", "message": "We couldn't verify that payment."}
@@ -488,7 +488,7 @@ async def stripe_webhook(request: Request):
         return {"error": "not_configured"}
     payload = await request.body()
     try:
-        event = stripe.Webhook.construct_event(payload, request.headers.get("stripe-signature", ""), secret)
+        event = stripe.Webhook.construct_event(payload, request.headers.get("stripe-signature", ""), secret).to_dict()
     except Exception:
         return {"error": "bad_signature"}
     if event["type"] == "checkout.session.completed":
