@@ -110,10 +110,11 @@ def check_asc(species, origin, asc):
     if not hits:
         return None
     o = norm_country(origin)
-    if o and "unknown" not in o:
-        c_hits = [r for r in hits if r["country"] and (r["country"] in o or o in r["country"])]
+    guessy = any(w in o for w in ("unknown", "not specified", "unspecified", "likely", "probably", "or ", "based on", "?"))
+    if o and not guessy and len(o) <= 30:
+        c_hits = [r for r in hits if r["country"] and (r["country"] == o or r["country"] in o or o in r["country"])]
         if c_hits:
-            return f"ASC: {len(c_hits)} certified farms for this species in {origin}"
+            return f"ASC: {len(c_hits)} certified farms for this species in {c_hits[0]['country'].title()}"
     return f"ASC: {len(hits)} certified farms for this species"
 
 
