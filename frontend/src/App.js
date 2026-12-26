@@ -68,6 +68,32 @@ function getAuthHeaders() {
 }
 
 const HISTORY_KEY = "trawl_history_v1";
+const TUTORIAL_KEY = "trawl_tutorial_seen_v1";
+const TUTORIAL_STEPS = [
+  { title: "Aim at the barcode", text: "Hold your phone steady over a seafood barcode and Trawl reads it automatically. In a dim aisle, tap Flashlight.", art: "barcode" },
+  { title: "Read the ocean impact", text: "The meter shows how hard a product is on the ocean, from low impact to very high impact. Tap \"How we rate this\" to see why.", art: "meter" },
+  { title: "Spot something wrong?", text: "Ratings are AI estimates, not audits. Tap \"Wrong info?\" on any result and we'll take a look.", art: "report" },
+];
+function TutorialArt({ kind }) {
+  if (kind === "barcode") {
+    const bars = [3, 1, 2, 1, 4, 1, 1, 3, 2, 1, 3, 1, 2, 4, 1, 2];
+    let x = 4;
+    return (
+      <svg width="132" height="64" viewBox="0 0 132 64" aria-hidden="true">
+        {bars.map((w, i) => { const r = <rect key={i} x={x} y="6" width={w * 2} height="52" fill={i % 2 === 0 ? "#0d2b3e" : "none"} />; x += w * 2 + 2; return r; })}
+      </svg>
+    );
+  }
+  if (kind === "meter") {
+    const cols = ["#0e7c86", "#4aa3a8", "#d9a441", "#d2722f", "#b3412a"];
+    return (
+      <div aria-hidden="true" style={{ display: "flex", gap: "5px", width: "170px" }}>
+        {cols.map((c, i) => <div key={i} style={{ flex: 1, height: "14px", borderRadius: "6px", background: c, opacity: i < 3 ? 1 : 0.25 }} />)}
+      </div>
+    );
+  }
+  return <div aria-hidden="true" style={{ fontSize: "13px", fontWeight: 700, color: "#5b6b78", border: "1px solid #dbe5ec", padding: "8px 16px", borderRadius: "999px" }}>Wrong info?</div>;
+}
 function loadHistory() {
   try {
     const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
@@ -98,6 +124,9 @@ function Fact({ label, value }) {
 
 export default function App() {
   const [page, setPage] = useState(() => pageFromHash(window.location.hash));
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [tutStep, setTutStep] = useState(0);
+  const [tutScan, setTutScan] = useState(false);
   useEffect(() => {
     const onHash = () => { setPage(pageFromHash(window.location.hash)); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", onHash);
@@ -379,6 +408,31 @@ export default function App() {
   const grade = gradeInfo(score);
 
   if (page) return <StaticPage page={page} api={API} />;
+
+  function beginScan() {
+    ensureAudio();
+    setTorchOn(false);
+    setTorchSupported(false);
+    setScanning(true);
+  }
+  function startScan() {
+    let seen = true;
+    try { seen = !!localStorage.getItem(TUTORIAL_KEY); } catch (e) {}
+    if (seen) return beginScan();
+    setTutStep(0);
+    setTutScan(true);
+    setShowTutorial(true);
+  }
+  function openTutorial() {
+    setTutStep(0);
+    setTutScan(false);
+    setShowTutorial(true);
+  }
+  function closeTutorial() {
+    try { localStorage.setItem(TUTORIAL_KEY, "1"); } catch (e) {}
+    setShowTutorial(false);
+    if (tutScan) beginScan();
+  }
   const cameraOn = scanning || loading;
   const primaryBtn = { background: ACCENT, color: "#fff", border: "none", padding: "16px 28px", borderRadius: "14px", fontSize: "17px", fontWeight: 700, cursor: "pointer", width: "100%", fontFamily: FONT };
   const darkBtn = { ...primaryBtn, background: INK };
@@ -386,6 +440,27 @@ export default function App() {
   return (
     <div style={{ height: "100vh", background: cameraOn ? "#000" : "#f4f8fb", fontFamily: FONT, color: INK, display: "flex", flexDirection: "column", position: "relative", overflow: "hidden" }}>
       <style>{GLOBAL_CSS}</style>
+      {showTutorial && (
+        <div role="dialog" aria-modal="true" aria-label="How Trawl works" style={{ position: "fixed", inset: 0, zIndex: 70, background: "rgba(13,43,62,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
+          <div className="trawl-rise" style={{ background: "#fff", borderRadius: "22px", padding: "26px 22px 20px", width: "100%", maxWidth: "340px", textAlign: "center", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }}>
+            <div style={{ height: "70px", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "14px" }}>
+              <TutorialArt kind={TUTORIAL_STEPS[tutStep].art} />
+            </div>
+            <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "6px" }}>Step {tutStep + 1} of {TUTORIAL_STEPS.length}</div>
+            <h2 style={{ fontSize: "21px", margin: "0 0 8px", letterSpacing: "-0.02em" }}>{TUTORIAL_STEPS[tutStep].title}</h2>
+            <p style={{ color: MUTED, fontSize: "15px", lineHeight: 1.5, margin: "0 0 18px" }}>{TUTORIAL_STEPS[tutStep].text}</p>
+            <div style={{ display: "flex", justifyContent: "center", gap: "6px", marginBottom: "16px" }}>
+              {TUTORIAL_STEPS.map((s, i) => <span key={i} style={{ width: "7px", height: "7px", borderRadius: "50%", background: i === tutStep ? ACCENT : LINE }} />)}
+            </div>
+            <button className="trawl-btn" onClick={() => (tutStep < TUTORIAL_STEPS.length - 1 ? setTutStep(tutStep + 1) : closeTutorial())} style={primaryBtn}>
+              {tutStep < TUTORIAL_STEPS.length - 1 ? "Next" : tutScan ? "Got it, start scanning" : "Got it"}
+            </button>
+            {tutStep < TUTORIAL_STEPS.length - 1 && (
+              <button onClick={closeTutorial} style={{ marginTop: "10px", background: "none", border: "none", color: MUTED, fontSize: "14px", cursor: "pointer", padding: "6px", fontFamily: FONT }}>Skip</button>
+            )}
+          </div>
+        </div>
+      )}
       {banner && (
         <div onClick={() => setBanner("")} style={{ position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: INK, color: "#fff", fontSize: "14px", padding: "10px 16px", borderRadius: "12px", maxWidth: "88%", textAlign: "center", boxShadow: "0 6px 20px rgba(0,0,0,0.25)" }}>
           {banner}
@@ -430,7 +505,7 @@ export default function App() {
             Scan a barcode to learn how it was caught and what that means for marine life.
           </p>
           <div style={{ width: "100%", maxWidth: "320px" }}>
-            <button className="trawl-btn" onClick={() => { ensureAudio(); setTorchOn(false); setTorchSupported(false); setScanning(true); }} style={primaryBtn}>Scan a barcode</button>
+            <button className="trawl-btn" onClick={startScan} style={primaryBtn}>Scan a barcode</button>
           </div>
           {history.length > 0 && (
             <div style={{ width: "100%", maxWidth: "320px", marginTop: "26px", textAlign: "left" }}>
@@ -456,7 +531,7 @@ export default function App() {
           )}
           <p style={{ position: "absolute", bottom: "22px", left: 0, right: 0, color: "#8a99a5", fontSize: "12px", margin: 0 }}>
             Ratings are estimates based on product data.<br />
-            <FooterLinks />
+            <FooterLinks onHow={openTutorial} />
           </p>
         </div>
       )}

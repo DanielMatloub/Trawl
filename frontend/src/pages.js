@@ -128,10 +128,11 @@ export function pageFromHash(hash) {
   return PAGES[key] ? key : null;
 }
 
-export function FooterLinks() {
+export function FooterLinks({ onHow }) {
   const a = { color: "#8a99a5", textDecoration: "underline" };
   return (
     <span>
+      {onHow && <><button onClick={onHow} style={{ ...a, background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" }}>How it works</button> · </>}
       <a href="#/privacy" style={a}>Privacy</a> · <a href="#/terms" style={a}>Terms</a> · <a href="#/contact" style={a}>Contact</a>
     </span>
   );
