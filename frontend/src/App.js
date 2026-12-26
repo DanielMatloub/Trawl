@@ -483,7 +483,7 @@ export default function App() {
         const data = await res.json();
         setResult(data);
         saveHistory(lastBarcode, data);
-        setLabelThanks(true);
+        setLabelThanks(!data.error);
       } catch (e) {
         setResult({ error: "something_wrong", message: "Something went wrong. Try again." });
       }
@@ -756,7 +756,7 @@ export default function App() {
 
           {labelThanks && (
             <div style={{ background: "#e3f3f4", borderRadius: "12px", padding: "11px 14px", marginBottom: "16px", textAlign: "center" }}>
-              <span style={{ fontSize: "14px", color: "#0e7c86", fontWeight: 600 }}>🌊 Thank you for helping build our database!</span>
+              <span style={{ fontSize: "14px", color: "#0e7c86", fontWeight: 600 }}>🌊 Thank you for helping build our database! We will review your photo.</span>
             </div>
           )}
 
@@ -789,6 +789,8 @@ export default function App() {
                   <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED }}>Ocean impact</div>
                   {result.verified ? (
                     <div style={{ fontSize: "11px", fontWeight: 700, color: "#0e7c86", background: "#fff", padding: "3px 9px", borderRadius: "999px", maxWidth: "62%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>✓ Verified{result.verified_source ? ` · ${result.verified_source}` : ""}</div>
+                  ) : result.review_status === "pending" ? (
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: MUTED, background: "rgba(255,255,255,0.7)", padding: "3px 9px", borderRadius: "999px" }}>Label photo · not yet reviewed</div>
                   ) : (
                     <div style={{ fontSize: "11px", fontWeight: 700, color: MUTED, background: "rgba(255,255,255,0.7)", padding: "3px 9px", borderRadius: "999px" }}>AI estimate</div>
                   )}

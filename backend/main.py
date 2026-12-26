@@ -87,10 +87,24 @@ def ensure_schema():
         conn = get_db()
         cur = conn.cursor()
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified BOOLEAN DEFAULT FALSE")
+        cur.execute("ALTER TABLE trawl_rate_limits ADD COLUMN IF NOT EXISTS misses_today INT DEFAULT 0")
+        cur.execute("ALTER TABLE trawl_rate_limits ADD COLUMN IF NOT EXISTS miss_day DATE")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified_source TEXT")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS last_checked TIMESTAMPTZ")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS grade_note TEXT")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS cert_check TEXT")
+        # where a row came from ('usda', 'lookup', 'label_photo') and whether a person has checked it
+        cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS source TEXT")
+        cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS review_status TEXT DEFAULT 'approved'")
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS trawl_misses (
+                barcode TEXT PRIMARY KEY,
+                miss_count INTEGER NOT NULL DEFAULT 1,
+                reason TEXT,
+                first_seen TIMESTAMPTZ DEFAULT NOW(),
+                last_seen TIMESTAMPTZ DEFAULT NOW()
+            )
+        """)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS trawl_messages (
                 id SERIAL PRIMARY KEY,
@@ -152,6 +166,33 @@ def increment_ip_usage(ip: str):
     conn.commit()
     conn.close()
 
+MISS_LIMIT = 20          # unanswered lookups per IP per day (each one calls outside services)
+MISS_TABLE_MAX = 50000   # stop adding brand-new rows to trawl_misses past this
+
+
+def charge_miss(ip: str) -> bool:
+    """Count an unanswered lookup against this IP. Returns False once the daily cap is hit."""
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("""
+            INSERT INTO trawl_rate_limits (ip, scan_count, last_reset, misses_today, miss_day)
+            VALUES (%s, 0, CURRENT_DATE, 1, CURRENT_DATE)
+            ON CONFLICT (ip) DO UPDATE
+            SET misses_today = CASE WHEN trawl_rate_limits.miss_day = CURRENT_DATE
+                                    THEN COALESCE(trawl_rate_limits.misses_today, 0) + 1 ELSE 1 END,
+                miss_day = CURRENT_DATE
+            RETURNING misses_today
+        """, (ip,))
+        n = cur.fetchone()[0]
+        conn.commit()
+        conn.close()
+        return n <= MISS_LIMIT
+    except Exception as e:
+        print(f"charge_miss error: {e}")
+        return True
+
+
 def barcode_check_ok(code: str) -> bool:
     """GTIN check digit (EAN-8, UPC-A, EAN-13, GTIN-14). UPC-E is expanded by the app before it gets here."""
     if not code.isdigit() or len(code) not in (8, 12, 13, 14):
@@ -177,8 +218,10 @@ def get_cached_product(barcode: str):
     cur.execute("""
         SELECT product_name, brand, species, origin_country, fishing_method,
                sustainability_score, environmental_impact, certifications, confidence, last_updated,
-               COALESCE(verified, FALSE), verified_source, grade_note, cert_check
-        FROM trawl_products WHERE barcode = ANY(%s)
+               COALESCE(verified, FALSE), verified_source, grade_note, cert_check,
+               COALESCE(review_status, 'approved')
+        FROM trawl_products
+        WHERE barcode = ANY(%s) AND COALESCE(review_status, 'approved') <> 'rejected'
         ORDER BY (barcode = %s) DESC LIMIT 1
     """, (variants, barcode))
     row = cur.fetchone()
@@ -188,30 +231,51 @@ def get_cached_product(barcode: str):
     conn.close()
     return row
 
-def cache_product(barcode: str, data: dict):
+def cache_product(barcode: str, data: dict, source: str = None, review_status: str = None):
+    """Save a graded product. `source` and `review_status` are only written when given, so a
+    later refresh never resets a label-photo row back to approved."""
+    columns = ["barcode", "product_name", "brand", "species", "origin_country", "fishing_method",
+               "sustainability_score", "environmental_impact", "certifications", "confidence", "grade_note"]
+    values = [barcode, data.get("product_name"), data.get("brand"), data.get("species"),
+              data.get("origin_country"), data.get("fishing_method"), data.get("sustainability_score"),
+              data.get("environmental_impact"), data.get("certifications"), data.get("confidence"),
+              data.get("grade_note")]
+    if source:
+        columns.append("source")
+        values.append(source)
+    if review_status:
+        columns.append("review_status")
+        values.append(review_status)
+    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in columns[1:])
+    sql = (f"INSERT INTO trawl_products ({', '.join(columns)}) VALUES ({', '.join(['%s'] * len(columns))}) "
+           f"ON CONFLICT (barcode) DO UPDATE SET {updates}, last_updated = NOW()")
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("""
-        INSERT INTO trawl_products (barcode, product_name, brand, species, origin_country,
-            fishing_method, sustainability_score, environmental_impact, certifications, confidence, grade_note)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT (barcode) DO UPDATE SET
-            product_name = EXCLUDED.product_name,
-            brand = EXCLUDED.brand,
-            species = EXCLUDED.species,
-            origin_country = EXCLUDED.origin_country,
-            fishing_method = EXCLUDED.fishing_method,
-            sustainability_score = EXCLUDED.sustainability_score,
-            environmental_impact = EXCLUDED.environmental_impact,
-            certifications = EXCLUDED.certifications,
-            confidence = EXCLUDED.confidence,
-            grade_note = EXCLUDED.grade_note,
-            last_updated = NOW()
-    """, (barcode, data.get("product_name"), data.get("brand"), data.get("species"),
-          data.get("origin_country"), data.get("fishing_method"), data.get("sustainability_score"),
-          data.get("environmental_impact"), data.get("certifications"), data.get("confidence"), data.get("grade_note")))
+    cur.execute(sql, values)
     conn.commit()
     conn.close()
+
+def log_miss(barcode: str, reason: str):
+    """Count a barcode people looked for that we could not answer. Stores no IP or user data."""
+    code = barcode.zfill(13) if barcode.isdigit() and len(barcode) in (12, 13) else barcode
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) FROM trawl_misses")
+        if cur.fetchone()[0] >= MISS_TABLE_MAX:
+            cur.execute("UPDATE trawl_misses SET miss_count = miss_count + 1, last_seen = NOW() WHERE barcode = %s", (code[:32],))
+            conn.commit()
+            conn.close()
+            return
+        cur.execute("""
+            INSERT INTO trawl_misses (barcode, reason) VALUES (%s, %s)
+            ON CONFLICT (barcode) DO UPDATE
+            SET miss_count = trawl_misses.miss_count + 1, reason = EXCLUDED.reason, last_seen = NOW()
+        """, (code[:32], reason))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"miss log error: {e}")
 
 def lookup_barcode(barcode: str) -> dict:
     product_info = {}
@@ -330,6 +394,15 @@ def health():
     return {"ok": True, "db": True}
 
 
+
+def client_ip(request: Request) -> str:
+    """Caller's IP. Uses the LAST x-forwarded-for entry (added by Railway's proxy);
+    earlier entries are client-supplied and could be faked to dodge the free-scan limit."""
+    xff = request.headers.get("x-forwarded-for", "")
+    parts = [p.strip() for p in xff.split(",") if p.strip()]
+    return parts[-1] if parts else (request.client.host if request.client else "unknown")
+
+
 _last_alert = {}
 
 
@@ -360,7 +433,7 @@ def peek_product(barcode: str):
         conn = get_db()
         cur = conn.cursor()
         cur.execute(
-            "SELECT product_name, brand, fishing_method, sustainability_score FROM trawl_products WHERE barcode = %s",
+            "SELECT product_name, brand, fishing_method, sustainability_score FROM trawl_products WHERE barcode = %s AND COALESCE(review_status, 'approved') <> 'rejected'",
             (barcode,),
         )
         row = cur.fetchone()
@@ -423,7 +496,7 @@ def share_page(barcode: str):
 
 @app.get("/scan/{barcode}")
 def scan_barcode(barcode: str, request: Request):
-    ip = request.headers.get("x-forwarded-for", request.client.host)
+    ip = client_ip(request)
 
     scan_count, last_reset, paid = get_ip_usage(ip)
     if last_reset < date.today():
@@ -452,6 +525,7 @@ def scan_barcode(barcode: str, request: Request):
             "verified_source": cached[11],
             "grade_note": cached[12],
             "cert_check": cached[13],
+            "review_status": cached[14],
             "cached": True,
             "scans_remaining": remaining_for(request, scan_count)
         }
@@ -459,19 +533,24 @@ def scan_barcode(barcode: str, request: Request):
     if not barcode_check_ok(barcode):
         return {"error": "invalid_barcode", "message": "That barcode didn't read correctly. Try scanning it again."}
 
+    if not is_dev(request) and not charge_miss(ip):
+        return {"error": "too_many_lookups", "message": "Too many new-product lookups today. Please try again tomorrow, or add the label photo."}
+
     product_info = lookup_barcode(barcode)
     if not product_info.get("product_name"):
+        log_miss(barcode, "not_found")
         return {"error": "not_found", "message": "Product not found. Try photographing the label instead."}
 
     try:
         analysis = analyze_with_claude(barcode, product_info)
     except Exception as e:
         print(f"analysis error for {barcode}: {e}")
+        log_miss(barcode, "analysis_failed")
         return {"error": "analysis_failed", "message": "We couldn't analyze this product right now. Please try again."}
     if analysis.get("error"):
         return analysis
     merged = {**product_info, **analysis}
-    cache_product(barcode, merged)
+    cache_product(barcode, merged, source="lookup")
     increment_ip_usage(ip)
 
     return {
@@ -486,7 +565,9 @@ class LabelScanRequest(BaseModel):
 
 @app.post("/scan-label")
 def scan_label(req: LabelScanRequest, request: Request):
-    ip = request.headers.get("x-forwarded-for", request.client.host)
+    ip = client_ip(request)
+    if not barcode_check_ok(req.barcode):
+        return {"error": "invalid_barcode", "message": "That barcode didn't read correctly. Scan it again, then add the label."}
 
     scan_count, last_reset, paid = get_ip_usage(ip)
     if last_reset < date.today():
@@ -513,11 +594,13 @@ def scan_label(req: LabelScanRequest, request: Request):
     if image_url:
         analysis["label_image_url"] = image_url
 
-    cache_product(req.barcode, analysis)
+    # Shown to the person right away, but marked pending until someone reviews the photo.
+    cache_product(req.barcode, analysis, source="label_photo", review_status="pending")
     increment_ip_usage(ip)
 
     return {
         **analysis,
+        "review_status": "pending",
         "cached": False,
         "scans_remaining": remaining_for(request, scan_count)
     }
@@ -533,7 +616,7 @@ class ReportRequest(BaseModel):
 def report_problem(req: ReportRequest, request: Request):
     if req.reason not in REPORT_REASONS or not req.barcode.strip():
         return {"error": "invalid", "message": "Invalid report."}
-    ip = request.headers.get("x-forwarded-for", request.client.host)
+    ip = client_ip(request)
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM trawl_reports WHERE ip = %s AND created_at > NOW() - INTERVAL '1 day'", (ip,))
@@ -672,7 +755,7 @@ def contact(req: ContactRequest, request: Request):
     if "@" not in email or "." not in email.split("@")[-1] or len(email) > 200:
         return {"error": "invalid", "message": "Please enter an email address so we can reply."}
     topic = req.topic if req.topic in CONTACT_TOPICS else "General"
-    ip = request.headers.get("x-forwarded-for", request.client.host)
+    ip = client_ip(request)
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM trawl_messages WHERE ip = %s AND created_at > NOW() - INTERVAL '1 day'", (ip,))
@@ -701,6 +784,7 @@ def check_staleness(request: Request):
         FROM trawl_products
         WHERE COALESCE(last_checked, last_updated) < NOW() - INTERVAL '90 days'
           AND NOT COALESCE(verified, FALSE)
+          AND COALESCE(review_status, 'approved') = 'approved'
         ORDER BY COALESCE(last_checked, last_updated) ASC
         LIMIT 20
     """)

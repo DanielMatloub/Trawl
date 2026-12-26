@@ -25,16 +25,69 @@ csv.field_size_limit(10**9)
 MODEL = "claude-sonnet-4-6"
 BATCH_FILE = "batch_id.txt"
 SEAFOOD_WORDS = ("fish", "seafood")
+# Seafood categories whose names do not contain "fish" or "seafood". "Canned Tuna" alone is
+# about 4,800 products that the old word filter missed.
+SEAFOOD_CATEGORIES = {"canned tuna", "mussels"}
+# Opt-in only (--include-sushi): ready-to-eat sushi is harder to rate from a name.
+OPTIONAL_CATEGORIES = {"sushi"}
 
 
-def load_candidates(data_dir):
+def category_matches(category, include_sushi=False):
+    """True when a USDA branded_food_category is a seafood category we want."""
+    c = (category or "").strip().lower()
+    # Some USDA "categories" are paragraph-long descriptions of pasta or soup that happen to
+    # mention fish. Real category names are short.
+    if not c or len(c) > 80:
+        return False
+    if c in SEAFOOD_CATEGORIES or (include_sushi and c in OPTIONAL_CATEGORIES):
+        return True
+    return any(w in c for w in SEAFOOD_WORDS)
+
+
+def _gtin_ok(d):
+    t = sum(int(x) * (3 if (len(d) - 2 - i) % 2 == 0 else 1) for i, x in enumerate(d[:-1]))
+    return (10 - t % 10) % 10 == int(d[-1])
+
+
+def _expand_upce(c):
+    n, d, k = c[0], c[1:7], c[7]
+    last = d[5]
+    if last in "012":
+        body = d[:2] + last + "0000" + d[2:5]
+    elif last == "3":
+        body = d[:3] + "00000" + d[3:5]
+    elif last == "4":
+        body = d[:4] + "00000" + d[4]
+    else:
+        body = d[:5] + "0000" + last
+    return n + body + k
+
+
+def normalize_upc(upc):
+    """Same rules as the app's scanner: returns the code a scan would send, or None if it can never match.
+    Drops bad check digits and odd lengths; expands UPC-E (8 digits starting 0/1) to 12 digits."""
+    if len(upc) == 8:
+        if _gtin_ok(upc):
+            return upc
+        if upc[0] in "01":
+            full = _expand_upce(upc)
+            return full if _gtin_ok(full) else None
+        return None
+    if len(upc) in (12, 13, 14) and _gtin_ok(upc):
+        return upc
+    return None
+
+
+def load_candidates(data_dir, include_sushi=False):
     """Latest branded_food row per UPC for seafood categories, plus product names."""
     best = {}
     with open(os.path.join(data_dir, "branded_food.csv"), newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            cat = (row.get("branded_food_category") or "").lower()
             upc = (row.get("gtin_upc") or "").strip()
-            if not upc or not upc.isdigit() or not any(w in cat for w in SEAFOOD_WORDS):
+            if not upc or not upc.isdigit() or not category_matches(row.get("branded_food_category"), include_sushi):
+                continue
+            upc = normalize_upc(upc)
+            if not upc:
                 continue
             stamp = row.get("modified_date") or row.get("available_date") or ""
             if upc not in best or stamp > best[upc]["_stamp"]:
@@ -104,7 +157,7 @@ Respond with ONLY a JSON object, no markdown:
 
 
 def cmd_prepare(args, submit=False):
-    cands = load_candidates(args.data_dir)
+    cands = load_candidates(args.data_dir, args.include_sushi)
     try:
         have = verified_barcodes() if args.rerate else existing_barcodes()
     except Exception as e:
@@ -226,9 +279,10 @@ def cmd_collect(args):
     conn0 = psycopg2.connect(os.getenv("DATABASE_URL"), connect_timeout=15)
     c0 = conn0.cursor()
     c0.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS grade_note TEXT")
+    c0.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS source TEXT")
     conn0.commit(); conn0.close()
     sql = """INSERT INTO trawl_products (barcode, product_name, brand, species, origin_country,
-                 fishing_method, sustainability_score, environmental_impact, certifications, confidence, grade_note)
+                 fishing_method, sustainability_score, environmental_impact, certifications, confidence, grade_note, source)
              VALUES %s """ + CONFLICT
     CHUNK = 300
     for i in range(0, len(rows), CHUNK):
@@ -237,7 +291,7 @@ def cmd_collect(args):
             try:
                 conn = psycopg2.connect(os.getenv("DATABASE_URL"), connect_timeout=15)
                 cur = conn.cursor()
-                execute_values(cur, sql, chunk)
+                execute_values(cur, sql, chunk, template="(" + ",".join(["%s"] * 11) + ",'usda')")
                 conn.commit()
                 conn.close()
                 break
@@ -265,6 +319,8 @@ if __name__ == "__main__":
         p.add_argument("--limit", type=int)
         p.add_argument("--rerate", action="store_true",
                        help="include products already in the DB (skips verified ones); collect with --overwrite")
+        p.add_argument("--include-sushi", action="store_true",
+                       help="also include the USDA 'Sushi' category (about 600 products, harder to rate)")
         p.add_argument("--max-cost", type=float, default=30.0,
                        help="refuse to submit if the estimated cost is higher (USD)")
     st = sub.add_parser("status")
