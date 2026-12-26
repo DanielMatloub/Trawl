@@ -472,7 +472,7 @@ def share_page(barcode: str):
         desc = "Scan a seafood barcode to learn how it was caught and what that means for marine life."
         target = SITE_URL
         page_url = SITE_URL
-        image = f"{PUBLIC_API_URL}/og/0.png"
+        image = f"{SITE_URL}/og-image.png"
     body = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>{e(title)}</title>
