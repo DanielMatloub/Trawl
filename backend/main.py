@@ -152,18 +152,38 @@ def increment_ip_usage(ip: str):
     conn.commit()
     conn.close()
 
+def barcode_check_ok(code: str) -> bool:
+    """GTIN check digit (EAN-8, UPC-A, EAN-13, GTIN-14). UPC-E is expanded by the app before it gets here."""
+    if not code.isdigit() or len(code) not in (8, 12, 13, 14):
+        return False
+    total = 0
+    weight = 3
+    for ch in reversed(code[:-1]):
+        total += int(ch) * weight
+        weight = 4 - weight
+    return (10 - total % 10) % 10 == int(code[-1])
+
+def barcode_variants(code: str) -> list:
+    """12/13/14-digit forms of the same product (UPC-A is EAN-13 with a leading 0)."""
+    if len(code) < 12 or not code.isdigit():
+        return [code]
+    core = code.lstrip("0")
+    return list({code} | {core.zfill(n) for n in (12, 13, 14) if len(core) <= n})
+
 def get_cached_product(barcode: str):
+    variants = barcode_variants(barcode)
     conn = get_db()
     cur = conn.cursor()
     cur.execute("""
         SELECT product_name, brand, species, origin_country, fishing_method,
                sustainability_score, environmental_impact, certifications, confidence, last_updated,
                COALESCE(verified, FALSE), verified_source, grade_note, cert_check
-        FROM trawl_products WHERE barcode = %s
-    """, (barcode,))
+        FROM trawl_products WHERE barcode = ANY(%s)
+        ORDER BY (barcode = %s) DESC LIMIT 1
+    """, (variants, barcode))
     row = cur.fetchone()
     if row:
-        cur.execute("UPDATE trawl_products SET scan_count = scan_count + 1 WHERE barcode = %s", (barcode,))
+        cur.execute("UPDATE trawl_products SET scan_count = scan_count + 1 WHERE barcode = ANY(%s)", (variants,))
         conn.commit()
     conn.close()
     return row
@@ -435,6 +455,9 @@ def scan_barcode(barcode: str, request: Request):
             "cached": True,
             "scans_remaining": remaining_for(request, scan_count)
         }
+
+    if not barcode_check_ok(barcode):
+        return {"error": "invalid_barcode", "message": "That barcode didn't read correctly. Try scanning it again."}
 
     product_info = lookup_barcode(barcode)
     if not product_info.get("product_name"):

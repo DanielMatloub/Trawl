@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { StaticPage, FooterLinks, pageFromHash } from "./pages";
-import { BrowserMultiFormatReader } from "@zxing/library";
+import { BrowserMultiFormatReader, BarcodeFormat, DecodeHintType } from "@zxing/library";
+import { normalizeBarcode } from "./barcode";
 import CanCover from "./CanCover";
 
 const IMPACT = {
@@ -180,6 +181,9 @@ export default function App() {
   const [showManual, setShowManual] = useState(false);
   const [manualCode, setManualCode] = useState("");
   const [manualError, setManualError] = useState("");
+  const [slow, setSlow] = useState(false);
+  const [hint, setHint] = useState(false);
+  const [box, setBox] = useState(null);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [shareMsg, setShareMsg] = useState("");
@@ -239,16 +243,79 @@ export default function App() {
 
   useEffect(() => {
     if (!scanning) return;
-    const reader = new BrowserMultiFormatReader();
+    const SETTLE_MS = 700;   // let the camera focus and expose before trusting any read
+    const CONFIRM_READS = 2; // the same code must be read this many times in a row
+    const HOLD_MS = 450;     // show the green box this long before moving on
+    const startedAt = Date.now();
+    let locked = false;
+    let streak = { code: null, count: 0, first: 0, last: 0 };
+    let clearBoxTimer = null;
+    let goTimer = null;
+    setBox(null);
+    setHint(false);
+    const hintTimer = setTimeout(() => setHint(true), 8000);
 
-    reader.decodeFromVideoDevice(null, videoRef.current, (res, err) => {
-      if (res) handleBarcode(res.getText());
+    const hints = new Map();
+    hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E]);
+    hints.set(DecodeHintType.TRY_HARDER, true);
+    const reader = new BrowserMultiFormatReader(hints, 120);
+
+    // Map the barcode's position in the video frame to screen pixels (the video is object-fit: cover).
+    function boxFor(res) {
+      try {
+        const v = videoRef.current;
+        const pts = res.getResultPoints ? res.getResultPoints() : [];
+        if (!v || !v.videoWidth || !pts || !pts.length) return null;
+        const r = v.getBoundingClientRect();
+        const pr = v.parentElement.getBoundingClientRect();
+        const sc = Math.max(r.width / v.videoWidth, r.height / v.videoHeight);
+        const ox = (r.width - v.videoWidth * sc) / 2 + (r.left - pr.left);
+        const oy = (r.height - v.videoHeight * sc) / 2 + (r.top - pr.top);
+        const xs = pts.map((q) => q.getX() * sc + ox);
+        const ys = pts.map((q) => q.getY() * sc + oy);
+        const w = Math.max(Math.max(...xs) - Math.min(...xs), 70) * 1.2;
+        const h = Math.max(w * 0.6, Math.max(...ys) - Math.min(...ys) + 30);
+        const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
+        const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+        return { x: cx - w / 2, y: cy - h / 2, w, h, locked: false };
+      } catch (e) { return null; }
+    }
+
+    reader.decodeFromVideoDevice(null, videoRef.current, (res) => {
+      if (!res || locked) return;
+      const now = Date.now();
+      if (now - startedAt < SETTLE_MS) return;
+      const n = normalizeBarcode(res.getText());
+      if (!n.valid) return; // a misread (bad check digit): keep looking
+      if (streak.code === n.code && now - streak.last < 900) {
+        streak.count += 1;
+        streak.last = now;
+      } else {
+        streak = { code: n.code, count: 1, first: now, last: now };
+      }
+      const b = boxFor(res);
+      if (b) setBox(b);
+      clearTimeout(clearBoxTimer);
+      clearBoxTimer = setTimeout(() => setBox(null), 700);
+      if (streak.count >= CONFIRM_READS && now - streak.first >= 250) {
+        locked = true;
+        clearTimeout(clearBoxTimer);
+        setBox((cur) => (cur ? { ...cur, locked: true } : cur));
+        scanFeedback();
+        goTimer = setTimeout(() => handleBarcode(n.code, { silent: true }), HOLD_MS);
+      }
     }).catch(() => {
       setError("Camera access denied. Please allow camera access to scan barcodes.");
       setScanning(false);
     });
 
-    return () => reader.reset();
+    return () => {
+      clearTimeout(hintTimer);
+      clearTimeout(clearBoxTimer);
+      clearTimeout(goTimer);
+      setBox(null);
+      reader.reset();
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanning]);
 
@@ -297,15 +364,17 @@ export default function App() {
   }
 
   function submitManual() {
-    const code = manualCode.replace(/\D/g, "");
-    if (code.length < 8 || code.length > 14) {
-      setManualError("Enter the 8 to 14 digit number printed under the barcode.");
+    const n = normalizeBarcode(manualCode);
+    if (!n.valid) {
+      setManualError([8, 12, 13, 14].includes(n.code.length)
+        ? "That number doesn't pass the barcode check. Double-check the digits."
+        : "Barcodes have 8, 12, 13 or 14 digits. Check the number printed under the barcode.");
       return;
     }
     setShowManual(false);
     setManualCode("");
     setManualError("");
-    handleBarcode(code);
+    handleBarcode(n.code);
   }
 
   async function shareResult() {
@@ -353,29 +422,45 @@ export default function App() {
     } catch (e) {}
   }
 
-  async function handleBarcode(barcode) {
+  async function handleBarcode(barcode, opts = {}) {
     if (busyRef.current) return;
     busyRef.current = true;
-    scanFeedback();
+    if (!opts.silent) scanFeedback();
     setScanning(false);
     setLoading(true);
+    setSlow(false);
     setResult(null);
     setLastBarcode(barcode);
 
+    const slowTimer = setTimeout(() => setSlow(true), 8000);
+    const ctrl = new AbortController();
+    const abortTimer = setTimeout(() => ctrl.abort(), 45000);
     try {
-      const res = await fetch(`${API}/scan/${barcode}`, { headers: getAuthHeaders() });
-      const data = await res.json();
-      if (data.error === "not_found") {
+      const res = await fetch(`${API}/scan/${barcode}`, { headers: getAuthHeaders(), signal: ctrl.signal });
+      let data = null;
+      try { data = await res.json(); } catch (e) {}
+      if (!data) {
+        setResult({ error: "network", retry: true, message: "We couldn't get an answer from the server. Check your connection and retry." });
+      } else if (data.error === "not_found") {
         setLabelMode(true);
-        setLoading(false);
-        busyRef.current = false;
-        return;
+      } else if (data.error === "analysis_failed") {
+        setResult({ ...data, retry: true });
+      } else {
+        setResult(data);
+        saveHistory(barcode, data);
       }
-      setResult(data);
-      saveHistory(barcode, data);
     } catch (e) {
-      setResult({ error: "something_wrong", message: "Something went wrong. Try again." });
+      setResult({
+        error: "network",
+        retry: true,
+        message: e && e.name === "AbortError"
+          ? "This is taking longer than usual. Retry in a moment."
+          : "We couldn't reach the server. Check your connection and retry."
+      });
     }
+    clearTimeout(slowTimer);
+    clearTimeout(abortTimer);
+    setSlow(false);
     setLoading(false);
     busyRef.current = false;
   }
@@ -593,11 +678,14 @@ export default function App() {
             ))}
             <div className="trawl-scanline" style={{ position: "absolute", left: "8px", right: "8px", height: "2px", background: "rgba(255,255,255,0.9)", borderRadius: "2px", boxShadow: "0 0 8px rgba(255,255,255,0.8)" }} />
           </div>
-          <p style={{ color: "#fff", fontSize: "15px", marginTop: "26px", textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>Point at a seafood barcode</p>
+          {box && (
+            <div aria-hidden="true" style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h, boxSizing: "border-box", border: "3px solid rgba(52,211,111,0.95)", borderRadius: "12px", background: box.locked ? "rgba(52,211,111,0.38)" : "rgba(52,211,111,0.2)", transition: "left .08s linear, top .08s linear, width .08s linear, height .08s linear, background .15s", pointerEvents: "none", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: "26px", fontWeight: 800, textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>{box.locked ? "✓" : ""}</div>
+          )}
+          <p style={{ color: "#fff", fontSize: "15px", marginTop: "26px", padding: "0 24px", textAlign: "center", textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>{hint ? "Trouble reading it? Move back a little, hold steady and avoid glare." : "Point at a seafood barcode"}</p>
           <div style={{ display: "flex", gap: "10px", marginTop: "14px" }}>
             <button className="trawl-btn" onClick={() => setScanning(false)} style={{ background: "rgba(255,255,255,0.92)", color: INK, border: "none", padding: "11px 20px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Cancel</button>
             {torchSupported && (
-              <button className="trawl-btn" onClick={toggleTorch} aria-pressed={torchOn} style={{ color: INK, border: "none", padding: "11px 20px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT, background: torchOn ? "#ffd84d" : "rgba(255,255,255,0.92)" }}>{torchOn ? "Flashlight on" : "Flashlight"}</button>
+              <button className="trawl-btn" onClick={toggleTorch} aria-pressed={torchOn} style={{ color: INK, border: "none", padding: "11px 20px", borderRadius: "999px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT, background: torchOn ? "#ffd84d" : "rgba(255,255,255,0.92)", boxShadow: hint && !torchOn ? "0 0 0 3px #ffd84d" : "none" }}>{torchOn ? "Flashlight on" : "Flashlight"}</button>
             )}
           </div>
           <button className="trawl-btn" onClick={() => { setScanning(false); setShowManual(true); }} style={{ marginTop: "14px", background: "none", border: "none", color: "#fff", fontSize: "14px", fontWeight: 600, textDecoration: "underline", cursor: "pointer", fontFamily: FONT, textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>
@@ -612,7 +700,7 @@ export default function App() {
           <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", paddingTop: "40px" }}>
             <div style={{ textAlign: "center" }} role="status" aria-live="polite">
               <div style={{ fontSize: "17px", fontWeight: 700, marginBottom: "4px" }}>Checking ocean impact</div>
-              <div style={{ color: MUTED, fontSize: "14px" }}>Looking up how it was caught</div>
+              <div style={{ color: MUTED, fontSize: "14px", maxWidth: "260px", margin: "0 auto" }}>{slow ? "Still working. The server may be waking up, which can take up to 30 seconds." : "Looking up how it was caught"}</div>
             </div>
           </div>
           <div aria-hidden="true" style={{ background: "#fff", borderRadius: "26px 26px 0 0", padding: "14px 20px calc(24px + env(safe-area-inset-bottom))", boxShadow: "0 -10px 40px rgba(16,34,46,0.08)" }}>
@@ -682,7 +770,16 @@ export default function App() {
           ) : result.error ? (
             <div style={{ textAlign: "center", padding: "12px 4px" }}>
               <p style={{ color: MUTED, lineHeight: 1.5, margin: "0 0 16px" }}>{result.message}</p>
-              <button className="trawl-btn" onClick={reset} style={darkBtn}>Try again</button>
+              {result.retry && lastBarcode ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <button className="trawl-btn" onClick={() => handleBarcode(lastBarcode)} style={darkBtn}>Retry</button>
+                  <button className="trawl-btn" onClick={reset} style={{ background: "none", border: "none", color: MUTED, fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Back</button>
+                </div>
+              ) : result.error === "invalid_barcode" ? (
+                <button className="trawl-btn" onClick={scanAnother} style={darkBtn}>Scan again</button>
+              ) : (
+                <button className="trawl-btn" onClick={reset} style={darkBtn}>Try again</button>
+              )}
             </div>
           ) : (
             <>
