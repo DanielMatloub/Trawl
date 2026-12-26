@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { StaticPage, FooterLinks, pageFromHash } from "./pages";
 import { BrowserMultiFormatReader } from "@zxing/library";
+import CanCover from "./CanCover";
 
 const IMPACT = {
   A: { level: 1, label: "Low impact", color: "#0e7c86", bg: "#e3f3f4" },
@@ -521,8 +522,8 @@ export default function App() {
       {/* Header */}
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", pointerEvents: "none" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", background: cameraOn ? "rgba(255,255,255,0.92)" : "transparent", padding: cameraOn ? "6px 12px" : "0", borderRadius: "999px" }}>
-          <Logo size={22} />
           <span style={{ fontFamily: HEAD, fontWeight: 600, fontSize: "18px", color: INK, letterSpacing: "-0.01em" }}>Trawl</span>
+          <Logo size={22} />
         </div>
         {((result && !loading) || labelMode || error) && (
           <button
@@ -542,15 +543,13 @@ export default function App() {
 
       {/* Landing */}
       {!scanning && !result && !loading && !error && !labelMode && (
-        <div className="trawl-rise" style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 10, padding: "28px", textAlign: "center" }}>
-          <div style={{ width: "88px", height: "88px", borderRadius: "28px", background: "#fff", boxShadow: "0 10px 30px rgba(11,111,164,0.15)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "28px" }}>
-            <Logo size={52} />
-          </div>
-          <h1 style={{ fontFamily: HEAD, fontSize: "30px", fontWeight: 600, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 10px", maxWidth: "320px" }}>See what your seafood costs the ocean</h1>
-          <p style={{ color: MUTED, fontSize: "16px", lineHeight: 1.5, margin: "0 0 36px", maxWidth: "300px" }}>
+        <div className="trawl-rise tl-land" style={{ position: "absolute", inset: 0, display: "flex", overflowY: "auto", zIndex: 10, textAlign: "center", background: "#fff" }}>
+          <CanCover />
+          <div className="tl-side">
+          <p className="tl-sub" style={{ color: MUTED, fontSize: "16px", lineHeight: 1.5, margin: "0 0 36px", maxWidth: "300px" }}>
             Scan a barcode to learn how it was caught and what that means for marine life.
           </p>
-          <div style={{ width: "100%", maxWidth: "320px" }}>
+          <div className="tl-btn" style={{ width: "100%", maxWidth: "320px" }}>
             <button className="trawl-btn" onClick={startScan} style={primaryBtn}>Scan a barcode</button>
           </div>
           {history.length > 0 && (
@@ -575,6 +574,7 @@ export default function App() {
               </div>
             </div>
           )}
+          </div>
           <p style={{ position: "absolute", bottom: "22px", left: 0, right: 0, color: "#8a99a5", fontSize: "12px", margin: 0 }}>
             Ratings are estimates based on product data.<br />
             <FooterLinks onHow={openTutorial} />
