@@ -70,29 +70,64 @@ function getAuthHeaders() {
 const HISTORY_KEY = "trawl_history_v1";
 const TUTORIAL_KEY = "trawl_tutorial_seen_v1";
 const TUTORIAL_STEPS = [
-  { title: "Aim at the barcode", text: "Hold your phone steady over a seafood barcode and Trawl reads it automatically. In a dim aisle, tap Flashlight.", art: "barcode" },
-  { title: "Read the ocean impact", text: "The meter shows how hard a product is on the ocean, from low impact to very high impact. Tap \"How we rate this\" to see why.", art: "meter" },
-  { title: "Spot something wrong?", text: "Ratings are AI estimates, not audits. Tap \"Wrong info?\" on any result and we'll take a look.", art: "report" },
+  { title: "Aim at the barcode", text: "Hold your phone steady over a seafood barcode and Trawl reads it automatically." },
+  { title: "Read the ocean impact", text: "The meter shows how hard a product is on the ocean, from low impact to very high." },
+  { title: "Spot something wrong?", text: "Ratings are AI estimates. Tap Wrong info? on any result and we'll take a look." },
 ];
-function TutorialArt({ kind }) {
-  if (kind === "barcode") {
-    const bars = [3, 1, 2, 1, 4, 1, 1, 3, 2, 1, 3, 1, 2, 4, 1, 2];
-    let x = 4;
-    return (
-      <svg width="132" height="64" viewBox="0 0 132 64" aria-hidden="true">
-        {bars.map((w, i) => { const r = <rect key={i} x={x} y="6" width={w * 2} height="52" fill={i % 2 === 0 ? "#0d2b3e" : "none"} />; x += w * 2 + 2; return r; })}
-      </svg>
-    );
-  }
-  if (kind === "meter") {
-    const cols = ["#0e7c86", "#4aa3a8", "#d9a441", "#d2722f", "#b3412a"];
-    return (
-      <div aria-hidden="true" style={{ display: "flex", gap: "5px", width: "170px" }}>
-        {cols.map((c, i) => <div key={i} style={{ flex: 1, height: "14px", borderRadius: "6px", background: c, opacity: i < 3 ? 1 : 0.25 }} />)}
+const BAR_W = [3, 1, 2, 1, 4, 1, 1, 3, 2, 1, 3, 1, 2, 4, 1, 2];
+const METER_COLORS = ["#0e7c86", "#4aa3a8", "#d9a441", "#d2722f", "#b3412a"];
+const METER_PICK = [1, 4, 7, 10, 13];
+const BAR_POS = (() => {
+  let x = 0;
+  const p = BAR_W.map((w) => { const o = { x, w: w * 3 }; x += w * 3 + 3; return o; });
+  const off = (300 - (x - 3)) / 2;
+  return p.map((o) => ({ x: o.x + off, w: o.w }));
+})();
+const TUT_CSS = `
+  .tut-bar{position:absolute;transition:left .7s cubic-bezier(.65,0,.35,1),top .7s cubic-bezier(.65,0,.35,1),width .7s cubic-bezier(.65,0,.35,1),height .7s cubic-bezier(.65,0,.35,1),background .5s,opacity .45s,border-radius .7s}
+  .tut-frame{position:absolute;left:12px;top:8px;width:276px;height:118px;opacity:0;transform:scale(1.18);transition:opacity .35s,transform .35s}
+  .tut-frame.on{opacity:1;transform:scale(1);animation:tut-lock .8s cubic-bezier(.2,.8,.2,1),tut-pulse 1.6s .8s ease-in-out infinite}
+  @keyframes tut-lock{from{opacity:0;transform:scale(1.22)}to{opacity:1;transform:scale(1)}}
+  @keyframes tut-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
+  .tut-c{position:absolute;width:26px;height:26px;border:0 solid #1D9E75}
+  .tut-pill{position:absolute;left:50%;top:92px;transform:translate(-50%,16px);opacity:0;transition:opacity .5s .35s,transform .5s .35s;border:1px solid #dbe5ec;border-radius:999px;padding:8px 18px;font-size:14px;font-weight:600;color:#5b6b78;background:#fff;white-space:nowrap}
+  .tut-pill.on{opacity:1;transform:translate(-50%,0)}
+  .tut-tap{position:absolute;left:50%;top:106px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid #378ADD;opacity:0}
+  .tut-tap.on{animation:tut-tap 1.4s 1.1s ease-out infinite}
+  @keyframes tut-tap{0%{transform:scale(.4);opacity:.9}80%,100%{transform:scale(3);opacity:0}}
+  @media (prefers-reduced-motion:reduce){.tut-bar,.tut-pill,.tut-frame{transition:none}.tut-frame.on,.tut-tap.on{animation:none}}
+`;
+function TutorialStage({ step }) {
+  const bars = BAR_POS.map((p, i) => {
+    const s = { left: p.x, top: 28, width: p.w, height: 70, background: INK, opacity: i % 2 === 0 ? 1 : 0, borderRadius: 1 };
+    if (step > 0) {
+      const j = METER_PICK.indexOf(i);
+      const top = step === 1 ? 58 : 20;
+      const h = step === 1 ? 20 : 14;
+      if (j >= 0) {
+        Object.assign(s, { left: 8 + j * 57, top, width: 52, height: h, background: METER_COLORS[j], opacity: j < 3 ? 1 : 0.3, borderRadius: 6 });
+      } else {
+        const c = Math.min(4, Math.round(i / 3.2));
+        Object.assign(s, { left: 8 + c * 57 + 26, top: top + h / 2, width: 0, height: 0, opacity: 0 });
+      }
+    }
+    return <div key={i} className="tut-bar" style={s} />;
+  });
+  const corner = (pos, b) => <i className="tut-c" style={{ ...pos, ...b }} />;
+  return (
+    <div aria-hidden="true" style={{ position: "relative", width: "300px", height: "150px", margin: "0 auto 6px", maxWidth: "100%" }}>
+      <style>{TUT_CSS}</style>
+      {bars}
+      <div className={"tut-frame" + (step === 0 ? " on" : "")}>
+        {corner({ left: 0, top: 0 }, { borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 8 })}
+        {corner({ right: 0, top: 0 }, { borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 8 })}
+        {corner({ left: 0, bottom: 0 }, { borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 8 })}
+        {corner({ right: 0, bottom: 0 }, { borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 8 })}
       </div>
-    );
-  }
-  return <div aria-hidden="true" style={{ fontSize: "13px", fontWeight: 700, color: "#5b6b78", border: "1px solid #dbe5ec", padding: "8px 16px", borderRadius: "999px" }}>Wrong info?</div>;
+      <div className={"tut-pill" + (step === 2 ? " on" : "")}>Wrong info?</div>
+      <div className={"tut-tap" + (step === 2 ? " on" : "")} />
+    </div>
+  );
 }
 function loadHistory() {
   try {
@@ -442,10 +477,8 @@ export default function App() {
       <style>{GLOBAL_CSS}</style>
       {showTutorial && (
         <div role="dialog" aria-modal="true" aria-label="How Trawl works" style={{ position: "fixed", inset: 0, zIndex: 70, background: "rgba(13,43,62,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
-          <div className="trawl-rise" style={{ background: "#fff", borderRadius: "22px", padding: "26px 22px 20px", width: "100%", maxWidth: "340px", textAlign: "center", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }}>
-            <div style={{ height: "70px", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "14px" }}>
-              <TutorialArt kind={TUTORIAL_STEPS[tutStep].art} />
-            </div>
+          <div className="trawl-rise" style={{ background: "#fff", borderRadius: "22px", padding: "22px 20px 20px", width: "100%", maxWidth: "360px", textAlign: "center", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }}>
+            <TutorialStage step={tutStep} />
             <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "6px" }}>Step {tutStep + 1} of {TUTORIAL_STEPS.length}</div>
             <h2 style={{ fontSize: "21px", margin: "0 0 8px", letterSpacing: "-0.02em" }}>{TUTORIAL_STEPS[tutStep].title}</h2>
             <p style={{ color: MUTED, fontSize: "15px", lineHeight: 1.5, margin: "0 0 18px" }}>{TUTORIAL_STEPS[tutStep].text}</p>
