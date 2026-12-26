@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import anthropic
@@ -61,9 +62,13 @@ supabase_client = create_client(
     os.getenv("SUPABASE_SERVICE_KEY")
 )
 
+ALLOWED_ORIGINS = [o.strip() for o in os.getenv(
+    "ALLOWED_ORIGINS", "https://trawl-two.vercel.app,http://localhost:3000"
+).split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -291,7 +296,35 @@ Respond with ONLY a JSON object, no markdown:
 
 @app.get("/health")
 def health():
-    return {"ok": True}
+    """Uptime monitors hit this. Returns 503 if the database can't be reached."""
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        conn.close()
+    except Exception as e:
+        print(f"health db error: {e}")
+        return JSONResponse({"ok": False, "db": False}, status_code=503)
+    return {"ok": True, "db": True}
+
+
+_last_alert = {}
+
+
+@app.exception_handler(Exception)
+async def alert_on_error(request: Request, exc: Exception):
+    """Email the owner when a request crashes (at most one email per route every 15 minutes)."""
+    import time, traceback
+    route = f"{request.method} {request.url.path}"
+    print(f"unhandled error on {route}: {exc!r}")
+    now = time.time()
+    if now - _last_alert.get(route, 0) > 900:
+        _last_alert[route] = now
+        try:
+            notify_owner("Server error", "noreply@trawl.invalid", f"{route}\n\n{type(exc).__name__}: {str(exc)[:500]}\n\n{traceback.format_exc()[-1500:]}")
+        except Exception as e:
+            print(f"alert failed: {e}")
+    return JSONResponse({"error": "server_error", "message": "Something went wrong."}, status_code=500)
 
 @app.get("/scan/{barcode}")
 def scan_barcode(barcode: str, request: Request):
@@ -510,7 +543,7 @@ def notify_owner(topic: str, email: str, msg: str):
             json={
                 "from": os.getenv("NOTIFY_FROM", "Trawl <onboarding@resend.dev>"),
                 "to": [to],
-                "reply_to": email,
+                **({"reply_to": email} if "@" in email and not email.endswith(".invalid") else {}),
                 "subject": f"[Trawl] {topic}",
                 "text": f"Topic: {topic}\nFrom: {email}\n\n{msg}",
             },
