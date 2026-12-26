@@ -701,6 +701,11 @@ export default function App() {
                 <Fact label="Species" value={result.species} />
                 <Fact label="Origin" value={result.origin_country} />
                 <Fact label="Certifications" value={result.certifications} />
+                {result.cert_check && (
+                  <p style={{ gridColumn: "1 / -1", color: MUTED, fontSize: "12px", lineHeight: 1.5, margin: "-4px 0 0" }}>
+                    ✓ Claim checked against public data. {result.cert_check}. This supports the label claim but doesn't prove this exact package is certified.
+                  </p>
+                )}
               </div>
 
               {/* Impact */}

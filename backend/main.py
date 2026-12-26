@@ -83,6 +83,7 @@ def ensure_schema():
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS verified_source TEXT")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS last_checked TIMESTAMPTZ")
         cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS grade_note TEXT")
+        cur.execute("ALTER TABLE trawl_products ADD COLUMN IF NOT EXISTS cert_check TEXT")
         cur.execute("""
             CREATE TABLE IF NOT EXISTS trawl_messages (
                 id SERIAL PRIMARY KEY,
@@ -150,7 +151,7 @@ def get_cached_product(barcode: str):
     cur.execute("""
         SELECT product_name, brand, species, origin_country, fishing_method,
                sustainability_score, environmental_impact, certifications, confidence, last_updated,
-               COALESCE(verified, FALSE), verified_source, grade_note
+               COALESCE(verified, FALSE), verified_source, grade_note, cert_check
         FROM trawl_products WHERE barcode = %s
     """, (barcode,))
     row = cur.fetchone()
@@ -322,6 +323,7 @@ def scan_barcode(barcode: str, request: Request):
             "verified": bool(cached[10]),
             "verified_source": cached[11],
             "grade_note": cached[12],
+            "cert_check": cached[13],
             "cached": True,
             "scans_remaining": remaining_for(request, scan_count)
         }
