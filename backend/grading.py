@@ -6,6 +6,7 @@ here, from fixed rules, so the same facts always give the same grade.
 This is a rough rubric based on general Seafood Watch-style principles, not an
 official rating.
 """
+import re
 
 METHOD_POINTS = {
     "pole_line_troll_trap": 35,
@@ -54,6 +55,30 @@ GENERIC = ("unspecified", "species unknown")
 GENERIC_EXACT = {"shrimp", "crab", "crab meat", "fish", "seafood", "tuna", "unknown", "lobster"}
 
 
+HEDGE_WORDS = ("cannot", "can't", "depending", "may ", "might", "some ", "unclear", "not confirmed",
+               "unconfirmed", "possibly", "likely", "unknown", "not specified", "policy")
+
+
+def clean_cert(text):
+    """Only a short, plain certification counts: MSC, ASC, BAP. Hedged prose does not."""
+    t = (text or "").strip()
+    if not t or len(t) > 60 or any(w in t.lower() for w in HEDGE_WORDS):
+        return "None known"
+    found = []
+    for name in ("MSC", "ASC", "BAP"):
+        if re.search(r"\b" + name + r"\b", t.upper()):
+            found.append(name)
+    return ", ".join(found) if found else "None known"
+
+
+def clean_origin(text):
+    o = (text or "").strip()
+    low = o.lower()
+    if not o or len(o) > 40 or any(w in low for w in ("unknown", "not specified", "unspecified", "likely", "probably", " or ", "based on")):
+        return "Unknown"
+    return o
+
+
 def compute_grade(f):
     """Return (grade, points, note). grade is 'N/A' when there is not enough info."""
     species = (f.get("species") or "").lower()
@@ -63,7 +88,7 @@ def compute_grade(f):
     if species in ("", "unknown") and method == "unknown":
         return "D", 20, "low_transparency"
     note = ""
-    cert = (f.get("certification") or "None").upper()
+    cert = clean_cert(f.get("certification")).upper()
     certified = any(c in cert for c in ("MSC", "ASC", "BAP"))
     if method == "farmed_certified_finfish" and not certified:
         method = "farmed_unknown"
@@ -74,7 +99,7 @@ def compute_grade(f):
             if key in species and not (f.get("wild_or_farmed") == "farmed" and not m.startswith("farmed")):
                 method, note = m, "typical_method"
                 break
-    origin = (f.get("origin_country") or "").lower()
+    origin = clean_origin(f.get("origin_country")).lower()
     known_origin = origin not in ("", "unknown") and "unknown" not in origin
     if (method in UNSTATED + ("unknown",) and not known_origin and not certified and
             (species.strip() in GENERIC_EXACT or any(g in species for g in GENERIC))):
@@ -112,10 +137,10 @@ def build_result(f, extra=None):
     """Turn AI facts into the dict the app and database use."""
     grade, pts, note = compute_grade(f)
     method = f.get("method") or "unknown"
-    cert = f.get("certification") or "None"
+    cert = clean_cert(f.get("certification"))
     out = {
         "species": f.get("species"),
-        "origin_country": f.get("origin_country") or "Unknown",
+        "origin_country": clean_origin(f.get("origin_country")),
         "fishing_method": METHOD_LABEL.get(method, "Unknown"),
         "sustainability_score": grade,
         "environmental_impact": f.get("environmental_impact"),

@@ -147,10 +147,10 @@ function Logo({ size = 28, color = ACCENT }) {
   );
 }
 
-function Fact({ label, value }) {
+function Fact({ label, value, wide }) {
   if (!value) return null;
   return (
-    <div style={{ background: "#f5f8fa", borderRadius: "12px", padding: "10px 12px", minWidth: 0 }}>
+    <div style={{ background: "#f5f8fa", borderRadius: "12px", padding: "10px 12px", minWidth: 0, gridColumn: wide ? "1 / -1" : undefined }}>
       <div style={{ fontSize: "11px", letterSpacing: "0.04em", textTransform: "uppercase", color: MUTED, marginBottom: "3px" }}>{label}</div>
       <div style={{ fontSize: "14px", fontWeight: 600, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{value}</div>
     </div>
@@ -500,7 +500,7 @@ export default function App() {
         </div>
       )}
       {DEV_KEY && (
-        <div style={{ position: "fixed", left: 10, bottom: 10, zIndex: 50, background: "#111", color: "#fff", fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", padding: "4px 8px", borderRadius: "6px", opacity: 0.85 }}>
+        <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", top: 4, zIndex: 50, background: "#111", color: "#fff", fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", padding: "4px 8px", borderRadius: "6px", opacity: 0.85 }}>
           DEV
         </div>
       )}
@@ -700,7 +700,7 @@ export default function App() {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "18px" }}>
                 <Fact label="Species" value={result.species} />
                 <Fact label="Origin" value={result.origin_country} />
-                <Fact label="Certifications" value={result.certifications} />
+                <Fact label="Certifications" value={result.certifications} wide />
                 {result.cert_check && (
                   <p style={{ gridColumn: "1 / -1", color: MUTED, fontSize: "12px", lineHeight: 1.5, margin: "-4px 0 0" }}>
                     ✓ Claim checked against public data. {result.cert_check}. This supports the label claim but doesn't prove this exact package is certified.
