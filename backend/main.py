@@ -1,5 +1,7 @@
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse, Response
+import html as htmllib
+from share_card import make_card, level_for
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import anthropic
@@ -325,6 +327,79 @@ async def alert_on_error(request: Request, exc: Exception):
         except Exception as e:
             print(f"alert failed: {e}")
     return JSONResponse({"error": "server_error", "message": "Something went wrong."}, status_code=500)
+
+
+PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "https://trawl-production-1443.up.railway.app")
+
+
+def peek_product(barcode: str):
+    """Read-only lookup for share cards. Never calls the AI and never bumps scan_count."""
+    if not (barcode.isdigit() and 8 <= len(barcode) <= 14):
+        return None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT product_name, brand, fishing_method, sustainability_score FROM trawl_products WHERE barcode = %s",
+            (barcode,),
+        )
+        row = cur.fetchone()
+        conn.close()
+        return row
+    except Exception as e:
+        print(f"peek error: {e}")
+        return None
+
+
+@app.get("/og/{barcode}.png")
+def og_image(barcode: str):
+    row = peek_product(barcode)
+    if row and level_for(row[3]):
+        png = make_card(row[0], row[1], row[3], row[2])
+    else:
+        png = make_card()
+    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/share/{barcode}", response_class=HTMLResponse)
+def share_page(barcode: str):
+    """What link-preview crawlers read. People who open it are sent straight to the product."""
+    e = lambda v: htmllib.escape(str(v or ""), quote=True)
+    row = peek_product(barcode)
+    known = bool(row and level_for(row[3]))
+    if known:
+        label = level_for(row[3])[0]
+        title = f"{row[0]}: {label.lower()} for the ocean"
+        desc = (f"Caught by {row[2]}. " if row[2] else "") + "Rated by Trawl. An AI-assisted estimate, not an official rating."
+        target = f"{SITE_URL}/?scan={barcode}"
+        page_url = f"{SITE_URL}/p/{barcode}"
+        image = f"{PUBLIC_API_URL}/og/{barcode}.png"
+    else:
+        title = "Trawl: see what your seafood costs the ocean"
+        desc = "Scan a seafood barcode to learn how it was caught and what that means for marine life."
+        target = SITE_URL
+        page_url = SITE_URL
+        image = f"{PUBLIC_API_URL}/og/0.png"
+    body = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>{e(title)}</title>
+<meta name="description" content="{e(desc)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Trawl">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(desc)}">
+<meta property="og:url" content="{e(page_url)}">
+<meta property="og:image" content="{e(image)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{e(title)}">
+<meta name="twitter:description" content="{e(desc)}">
+<meta name="twitter:image" content="{e(image)}">
+<meta http-equiv="refresh" content="0;url={e(target)}">
+</head><body><p><a href="{e(target)}">Open in Trawl</a></p>
+<script>location.replace({json.dumps(target)});</script></body></html>"""
+    return HTMLResponse(body, headers={"Cache-Control": "public, max-age=300"})
 
 @app.get("/scan/{barcode}")
 def scan_barcode(barcode: str, request: Request):

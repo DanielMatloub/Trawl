@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/p/:barcode", "destination": "https://trawl-production-1443.up.railway.app/share/:barcode" }
+  ]
+}

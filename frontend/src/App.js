@@ -225,6 +225,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get("scan");
+      if (code && /^\d{8,14}$/.test(code)) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+        handleBarcode(code);
+      }
+    } catch (e) {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     if (!scanning) return;
     const reader = new BrowserMultiFormatReader();
 
@@ -298,11 +309,12 @@ export default function App() {
   async function shareResult() {
     const info = gradeInfo(result.sustainability_score);
     const text = `${result.product_name}: ${info.label.toLowerCase()} for the ocean (AI estimate). Caught by ${result.fishing_method || "an unknown method"}. Checked with Trawl.`;
+    const shareUrl = /^\d{8,14}$/.test(lastBarcode || "") ? `${window.location.origin}/p/${lastBarcode}` : window.location.origin;
     try {
       if (navigator.share) {
-        await navigator.share({ title: "Trawl", text, url: window.location.origin });
+        await navigator.share({ title: "Trawl", text, url: shareUrl });
       } else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(`${text} ${window.location.origin}`);
+        await navigator.clipboard.writeText(`${text} ${shareUrl}`);
         setShareMsg("Copied!");
         setTimeout(() => setShareMsg(""), 2000);
       }
