@@ -10,6 +10,64 @@ const contact = () => <a href="#/contact" style={{ color: "#0b6fa4" }}>contact f
 
 const PAGES = {
   contact: { title: "Contact us", body: (api) => <ContactForm api={api} />, noDate: true },
+  about: {
+    title: "About Trawl",
+    noDate: true,
+    body: () => (
+      <>
+        <p>Most seafood labels tell you the price and the brand, but not what the fish cost the ocean. Trawl lets you scan a barcode at the store and see, in plain language, how a product was probably caught or farmed and what that means for marine life.</p>
+        <h3>What we are trying to do</h3>
+        <ul>
+          <li>Make the ocean impact of seafood easy to see in the few seconds you have at the counter.</li>
+          <li>Show how sure we are. Every rating says whether it is an estimate, and low ratings come with the reason.</li>
+          <li>Check certification claims against public data instead of just repeating them.</li>
+        </ul>
+        <h3>What Trawl is not</h3>
+        <ul>
+          <li>It is not an official rating. We are not Seafood Watch, the Marine Stewardship Council or any government agency.</li>
+          <li>It does not know what is in your exact package. A barcode rarely says which boat caught the fish.</li>
+          <li>It is an independent project, and it will be wrong sometimes.</li>
+        </ul>
+        <h3>Help us get better</h3>
+        <p>If a rating looks wrong, use the "Wrong info?" button on the result, or <a href="#/contact" style={{ color: "#0b6fa4" }}>send us a message</a>. Corrections are how the database improves. To see exactly how a rating is calculated, read <a href="#/how-we-rate" style={{ color: "#0b6fa4" }}>how we rate</a>.</p>
+      </>
+    ),
+  },
+  "how-we-rate": {
+    title: "How we rate",
+    noDate: true,
+    body: () => (
+      <>
+        <p>Every product gets one of five levels, from low impact to very high impact. The level comes from fixed rules, so the same facts always give the same level.</p>
+        <h3>Step 1: collect the facts</h3>
+        <p>We read the product data (name, brand and ingredients) and record only facts: the species, whether it is wild or farmed, the catch or farming method, the country of origin and any certification it names. An AI model helps read that text, but it does not choose the rating. Where the data doesn't say, we record "unknown" rather than guess.</p>
+        <h3>Step 2: score the facts</h3>
+        <ul>
+          <li><b>How it was caught or farmed</b> counts the most (up to 38 points). Pole and line, trap, and farmed shellfish score best. Bottom trawls and dredges score lowest.</li>
+          <li><b>Health of the species</b> (up to 35 points). Healthy stocks score highest. Vulnerable or endangered species score zero.</li>
+          <li><b>Certification</b> (up to 20 points). MSC or ASC adds 20 points and BAP adds 10, but only when the product data names it.</li>
+          <li><b>Origin</b> (10 points) when the product comes from a region with strong fishery management, such as the US, Norway or New Zealand.</li>
+        </ul>
+        <p>The total maps to a level: 75 or more is low impact, 55 to 74 is low to moderate, 35 to 54 is moderate, 15 to 34 is high, and under 15 is very high.</p>
+        <h3>Some rules override the score</h3>
+        <ul>
+          <li>Sharks, bluefin tuna, orange roughy and eel are always rated very high impact.</li>
+          <li>A vulnerable or endangered species can never rate better than high impact.</li>
+          <li>Farmed products are not penalized for the wild stock status of their species, since it doesn't apply.</li>
+        </ul>
+        <h3>When the data is thin</h3>
+        <p>If a product doesn't say how it was caught or where it came from, we rate it high impact and mark the reason. That isn't a finding that the product is bad. It means the label gives you nothing to rely on. For a few species that are almost always caught one way (such as pollock), we assume the usual method and say that we did.</p>
+        <h3>Checking certification claims</h3>
+        <p>When a product names MSC or ASC, we compare the claim with the public lists of certified fisheries and farms. A match is labeled "Claim checked". Certification applies to fisheries and farms, not to individual barcodes, so a match supports the label claim but doesn't prove that your exact package is certified.</p>
+        <h3>Limits</h3>
+        <ul>
+          <li>Ratings are estimates based on product data and general sustainability principles, not an official assessment.</li>
+          <li>Fisheries and stocks change, and our data can be out of date.</li>
+          <li>Tell us when something is wrong. We review reports and correct the database.</li>
+        </ul>
+      </>
+    ),
+  },
   privacy: {
     title: "Privacy policy",
     body: () => (
@@ -133,7 +191,7 @@ export function FooterLinks({ onHow }) {
   return (
     <span>
       {onHow && <><button onClick={onHow} style={{ ...a, background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" }}>How it works</button> · </>}
-      <a href="#/privacy" style={a}>Privacy</a> · <a href="#/terms" style={a}>Terms</a> · <a href="#/contact" style={a}>Contact</a>
+      <a href="#/how-we-rate" style={a}>How we rate</a> · <a href="#/about" style={a}>About</a> · <a href="#/privacy" style={a}>Privacy</a> · <a href="#/terms" style={a}>Terms</a> · <a href="#/contact" style={a}>Contact</a>
     </span>
   );
 }
