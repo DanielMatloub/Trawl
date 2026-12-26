@@ -4,7 +4,8 @@ const UPDATED = "December 25, 2026";
 const INK = "#0d2b3e";
 const MUTED = "#5b6b78";
 const LINE = "#dbe5ec";
-const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+const FONT = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+const HEAD = "'Fraunces', Georgia, 'Times New Roman', serif";
 
 const contact = () => <a href="#/contact" style={{ color: "#0b6fa4" }}>contact form</a>;
 
@@ -234,11 +235,11 @@ export function StaticPage({ page, api }) {
   if (!p) return null;
   return (
     <div style={{ minHeight: "100vh", background: "#f4f8fb", fontFamily: FONT, color: INK }}>
-      <style>{`.trawl-page h3{font-size:16px;margin:22px 0 6px}.trawl-page p,.trawl-page li{font-size:15px;line-height:1.6;color:${INK}}.trawl-page ul{padding-left:20px;margin:6px 0}`}</style>
+      <style>{`.trawl-page h3{font-family:${HEAD};font-weight:600;font-size:18px;margin:22px 0 6px}.trawl-page p,.trawl-page li{font-size:15px;line-height:1.6;color:${INK}}.trawl-page ul{padding-left:20px;margin:6px 0}`}</style>
       <div style={{ maxWidth: "640px", margin: "0 auto", padding: "20px 20px 60px" }}>
         <a href="#/" style={{ display: "inline-block", color: "#0b6fa4", fontWeight: 600, fontSize: "14px", textDecoration: "none", padding: "8px 0" }}>← Back to Trawl</a>
         <div className="trawl-page" style={{ background: "#fff", border: `1px solid ${LINE}`, borderRadius: "18px", padding: "8px 22px 24px", marginTop: "8px" }}>
-          <h1 style={{ fontSize: "26px", letterSpacing: "-0.02em", margin: "18px 0 4px" }}>{p.title}</h1>
+          <h1 style={{ fontFamily: HEAD, fontWeight: 600, fontSize: "28px", letterSpacing: "-0.02em", margin: "18px 0 4px" }}>{p.title}</h1>
           {!p.noDate && <div style={{ color: MUTED, fontSize: "13px", marginBottom: "10px" }}>Last updated {UPDATED}</div>}
           {p.body(api)}
         </div>

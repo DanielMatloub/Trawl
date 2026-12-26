@@ -31,7 +31,8 @@ const GLOBAL_CSS = `
   @media (prefers-reduced-motion: reduce) { .trawl-rise, .trawl-fade, .trawl-skel, .trawl-scanline { animation: none; } }
 `;
 
-const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
+const FONT = '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
+const HEAD = '"Fraunces", Georgia, "Times New Roman", serif';
 
 const API = process.env.REACT_APP_API_URL || "https://trawl-production-1443.up.railway.app";
 const GRADE_NOTES = {
@@ -492,7 +493,7 @@ export default function App() {
           <div className="trawl-rise" style={{ background: "#fff", borderRadius: "22px", padding: "22px 20px 20px", width: "100%", maxWidth: "360px", textAlign: "center", boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }}>
             <TutorialStage step={tutStep} />
             <div style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED, marginBottom: "6px" }}>Step {tutStep + 1} of {TUTORIAL_STEPS.length}</div>
-            <h2 style={{ fontSize: "21px", margin: "0 0 8px", letterSpacing: "-0.02em" }}>{TUTORIAL_STEPS[tutStep].title}</h2>
+            <h2 style={{ fontFamily: HEAD, fontSize: "21px", margin: "0 0 8px", letterSpacing: "-0.02em" }}>{TUTORIAL_STEPS[tutStep].title}</h2>
             <p style={{ color: MUTED, fontSize: "15px", lineHeight: 1.5, margin: "0 0 18px" }}>{TUTORIAL_STEPS[tutStep].text}</p>
             <div style={{ display: "flex", justifyContent: "center", gap: "6px", marginBottom: "16px" }}>
               {TUTORIAL_STEPS.map((s, i) => <span key={i} style={{ width: "7px", height: "7px", borderRadius: "50%", background: i === tutStep ? ACCENT : LINE }} />)}
@@ -521,7 +522,7 @@ export default function App() {
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", pointerEvents: "none" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", background: cameraOn ? "rgba(255,255,255,0.92)" : "transparent", padding: cameraOn ? "6px 12px" : "0", borderRadius: "999px" }}>
           <Logo size={22} />
-          <span style={{ fontWeight: 800, fontSize: "18px", color: INK, letterSpacing: "-0.01em" }}>Trawl</span>
+          <span style={{ fontFamily: HEAD, fontWeight: 600, fontSize: "18px", color: INK, letterSpacing: "-0.01em" }}>Trawl</span>
         </div>
         {((result && !loading) || labelMode || error) && (
           <button
@@ -545,7 +546,7 @@ export default function App() {
           <div style={{ width: "88px", height: "88px", borderRadius: "28px", background: "#fff", boxShadow: "0 10px 30px rgba(11,111,164,0.15)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "28px" }}>
             <Logo size={52} />
           </div>
-          <h1 style={{ fontSize: "30px", fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 10px", maxWidth: "320px" }}>See what your seafood costs the ocean</h1>
+          <h1 style={{ fontFamily: HEAD, fontSize: "30px", fontWeight: 600, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 10px", maxWidth: "320px" }}>See what your seafood costs the ocean</h1>
           <p style={{ color: MUTED, fontSize: "16px", lineHeight: 1.5, margin: "0 0 36px", maxWidth: "300px" }}>
             Scan a barcode to learn how it was caught and what that means for marine life.
           </p>
@@ -643,7 +644,7 @@ export default function App() {
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10, padding: "24px" }}>
           <div className="trawl-rise" style={{ background: "#fff", borderRadius: "24px", padding: "28px 24px", textAlign: "center", width: "100%", maxWidth: "340px", boxShadow: "0 10px 30px rgba(16,34,46,0.1)" }}>
             <div style={{ fontSize: "34px", marginBottom: "10px" }}>📷</div>
-            <h2 style={{ fontSize: "20px", fontWeight: 800, margin: "0 0 8px" }}>New to Trawl</h2>
+            <h2 style={{ fontFamily: HEAD, fontSize: "20px", fontWeight: 600, margin: "0 0 8px" }}>New to Trawl</h2>
             <p style={{ color: MUTED, fontSize: "14px", lineHeight: 1.5, margin: "0 0 22px" }}>
               We don't have this product yet. Photograph it with its packaging and we'll analyze it and save it for future scans.
             </p>
@@ -693,7 +694,7 @@ export default function App() {
                     <div style={{ fontSize: "11px", fontWeight: 700, color: MUTED, background: "rgba(255,255,255,0.7)", padding: "3px 9px", borderRadius: "999px" }}>AI estimate</div>
                   )}
                 </div>
-                <div style={{ fontSize: "24px", fontWeight: 800, letterSpacing: "-0.02em", color: grade.color, marginBottom: "12px" }}>{grade.label}</div>
+                <div style={{ fontFamily: HEAD, fontSize: "26px", fontWeight: 600, letterSpacing: "-0.02em", color: grade.color, marginBottom: "12px" }}>{grade.label}</div>
                 <div style={{ display: "flex", gap: "5px" }} role="img" aria-label={`Impact level ${grade.level} of 5`}>
                   {[1, 2, 3, 4, 5].map((n) => (
                     <div key={n} style={{ flex: 1, height: "8px", borderRadius: "4px", background: n <= grade.level ? grade.color : "rgba(16,34,46,0.12)" }} />
@@ -785,7 +786,7 @@ export default function App() {
           <div className="trawl-rise" onClick={(e) => e.stopPropagation()} style={{ background: "#fff", width: "100%", borderRadius: "26px 26px 0 0", padding: "14px 20px calc(24px + env(safe-area-inset-bottom))", maxHeight: "88vh", overflowY: "auto" }}>
             <div style={{ width: "40px", height: "4px", background: LINE, borderRadius: "2px", margin: "0 auto 16px" }} />
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-              <h2 style={{ fontSize: "22px", fontWeight: 800, letterSpacing: "-0.02em", margin: 0 }}>How we rate seafood</h2>
+              <h2 style={{ fontFamily: HEAD, fontSize: "22px", fontWeight: 600, letterSpacing: "-0.02em", margin: 0 }}>How we rate seafood</h2>
               <button onClick={() => setShowMethod(false)} aria-label="Close" style={{ background: "#f5f8fa", border: "none", width: "34px", height: "34px", borderRadius: "50%", cursor: "pointer", fontSize: "18px", color: MUTED }}>×</button>
             </div>
             <p style={{ color: MUTED, fontSize: "15px", lineHeight: 1.6, margin: "0 0 18px" }}>
@@ -833,14 +834,14 @@ export default function App() {
             {reportState === "done" ? (
               <div style={{ textAlign: "center", padding: "10px 0 6px" }}>
                 <div style={{ fontSize: "34px", marginBottom: "8px" }}>🌊</div>
-                <h2 style={{ fontSize: "20px", fontWeight: 800, margin: "0 0 8px" }}>Thanks for the report</h2>
+                <h2 style={{ fontFamily: HEAD, fontSize: "20px", fontWeight: 600, margin: "0 0 8px" }}>Thanks for the report</h2>
                 <p style={{ color: MUTED, fontSize: "15px", lineHeight: 1.6, margin: "0 0 20px" }}>We'll review this product and fix the rating if it's wrong.</p>
                 <button className="trawl-btn" onClick={closeReport} style={darkBtn}>Done</button>
               </div>
             ) : (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                  <h2 style={{ fontSize: "22px", fontWeight: 800, letterSpacing: "-0.02em", margin: 0 }}>What's wrong?</h2>
+                  <h2 style={{ fontFamily: HEAD, fontSize: "22px", fontWeight: 600, letterSpacing: "-0.02em", margin: 0 }}>What's wrong?</h2>
                   <button onClick={closeReport} aria-label="Close" style={{ background: "#f5f8fa", border: "none", width: "34px", height: "34px", borderRadius: "50%", cursor: "pointer", fontSize: "18px", color: MUTED }}>×</button>
                 </div>
                 <p style={{ color: MUTED, fontSize: "14px", lineHeight: 1.5, margin: "0 0 14px" }}>Ratings are AI estimates, so your reports help us correct them.</p>
@@ -875,7 +876,7 @@ export default function App() {
         <div onClick={() => { setShowManual(false); setManualError(""); }} style={{ position: "absolute", inset: 0, zIndex: 40, background: "rgba(16,34,46,0.45)", display: "flex", alignItems: "flex-end" }}>
           <div className="trawl-rise" onClick={(e) => e.stopPropagation()} style={{ background: "#fff", width: "100%", borderRadius: "26px 26px 0 0", padding: "14px 20px calc(24px + env(safe-area-inset-bottom))" }}>
             <div style={{ width: "40px", height: "4px", background: LINE, borderRadius: "2px", margin: "0 auto 16px" }} />
-            <h2 style={{ fontSize: "22px", fontWeight: 800, letterSpacing: "-0.02em", margin: "0 0 6px" }}>Type the barcode</h2>
+            <h2 style={{ fontFamily: HEAD, fontSize: "22px", fontWeight: 600, letterSpacing: "-0.02em", margin: "0 0 6px" }}>Type the barcode</h2>
             <p style={{ color: MUTED, fontSize: "14px", lineHeight: 1.5, margin: "0 0 14px" }}>Enter the number printed under the barcode.</p>
             <input
               value={manualCode}
