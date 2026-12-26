@@ -520,7 +520,7 @@ export default function App() {
       )}
 
       {/* Header */}
-      <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", pointerEvents: "none" }}>
+      <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 20, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", pointerEvents: "none", background: (!scanning && !result && !loading && !error && !labelMode) ? "#fff" : "transparent" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", background: cameraOn ? "rgba(255,255,255,0.92)" : "transparent", padding: cameraOn ? "6px 12px" : "0", borderRadius: "999px" }}>
           <span style={{ fontFamily: HEAD, fontWeight: 600, fontSize: "18px", color: INK, letterSpacing: "-0.01em" }}>Trawl</span>
           <Logo size={22} />
@@ -544,6 +544,7 @@ export default function App() {
       {/* Landing */}
       {!scanning && !result && !loading && !error && !labelMode && (
         <div className="trawl-rise tl-land" style={{ position: "absolute", inset: 0, display: "flex", overflowY: "auto", zIndex: 10, textAlign: "center", background: "#fff" }}>
+          <div className="tl-main">
           <CanCover />
           <div className="tl-side">
           <p className="tl-sub" style={{ color: MUTED, fontSize: "16px", lineHeight: 1.5, margin: "0 0 36px", maxWidth: "300px" }}>
@@ -553,12 +554,12 @@ export default function App() {
             <button className="trawl-btn" onClick={startScan} style={primaryBtn}>Scan a barcode</button>
           </div>
           {history.length > 0 && (
-            <div style={{ width: "100%", maxWidth: "320px", marginTop: "26px", textAlign: "left" }}>
+            <div style={{ width: "100%", maxWidth: "320px", minWidth: 0, marginTop: "26px", textAlign: "left" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                 <span style={{ fontSize: "12px", letterSpacing: "0.05em", textTransform: "uppercase", color: MUTED }}>Recent scans</span>
                 <button onClick={clearHistory} style={{ background: "none", border: "none", color: MUTED, fontSize: "12px", cursor: "pointer", padding: "4px 0", fontFamily: FONT }}>Clear</button>
               </div>
-              <div style={{ display: "grid", gap: "6px" }}>
+              <div style={{ display: "grid", gap: "6px", gridTemplateColumns: "minmax(0, 1fr)" }}>
                 {history.slice(0, 3).map((h) => {
                   const info = gradeInfo(h.score);
                   return (
@@ -575,7 +576,8 @@ export default function App() {
             </div>
           )}
           </div>
-          <p style={{ position: "absolute", bottom: "22px", left: 0, right: 0, color: "#8a99a5", fontSize: "12px", margin: 0 }}>
+          </div>
+          <p className="tl-foot" style={{ color: "#8a99a5", fontSize: "12px", margin: 0 }}>
             Ratings are estimates based on product data.<br />
             <FooterLinks onHow={openTutorial} />
           </p>

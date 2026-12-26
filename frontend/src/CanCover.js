@@ -30,10 +30,14 @@ const CSS = `
 @keyframes tcvpop4{to{opacity:.35}}
 @keyframes tcvpop5{to{opacity:.7}}
 @keyframes tcvfade{to{opacity:1}}
-.tl-land{flex-direction:column;align-items:center;justify-content:safe center;padding:56px 28px 28px}
-.tl-side{display:flex;flex-direction:column;align-items:center;width:100%}
+.tl-land{flex-direction:column;align-items:center;padding:56px 28px 0}
+.tl-main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:safe center;width:100%}
+.tl-side{display:flex;flex-direction:column;align-items:center;width:100%;min-width:0}
+.tl-foot{width:100%;padding:28px 0 22px;text-align:center}
 @media(min-width:861px){
-.tl-land{flex-direction:row;justify-content:flex-start;padding:0}
+.tl-land{flex-direction:row;justify-content:flex-start;align-items:center;padding:0}
+.tl-main{display:contents}
+.tl-foot{position:absolute;bottom:22px;left:0;right:0;width:auto;padding:0}
 .tcv{width:min(62vw,960px);margin:0;align-self:center}
 .tl-side{flex:1;width:auto;padding:0 clamp(24px,3vw,56px)}
 .tl-side .tl-sub{font-size:clamp(18px,1.4vw,23px);max-width:20em}
