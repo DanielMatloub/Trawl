@@ -68,6 +68,35 @@ const PAGES = {
       </>
     ),
   },
+  data: {
+    title: "Database access",
+    noDate: true,
+    body: () => (
+      <>
+        <p>Trawl rates packaged seafood by barcode. If you are a researcher, journalist, nonprofit or company and want to use those ratings, you can ask for access. We handle requests one at a time.</p>
+        <h3>What is in the database</h3>
+        <p>Roughly 16,000 seafood products. Product names and brands come from public product data such as USDA FoodData Central. For each product we record:</p>
+        <ul>
+          <li>Species, and whether it is wild or farmed</li>
+          <li>Catch or farming method and country of origin, when the data states them</li>
+          <li>Any certification named in the product data, and whether we could match it to public certification lists</li>
+          <li>Our ocean impact level and, when it is low because the data is thin, the reason</li>
+        </ul>
+        <h3>What we share</h3>
+        <p>Trawl's ratings and the facts behind them, per barcode. We do not hand out the underlying certification lists from other organizations, label photos that people uploaded, or anything from reports and messages sent to us.</p>
+        <h3>Conditions of use</h3>
+        <ul>
+          <li>Credit "Trawl" wherever you show the ratings.</li>
+          <li>Don't present them as an official or scientific assessment. They are estimates built from product data.</li>
+          <li>Don't resell the data or pass it on in bulk to others.</li>
+          <li>We may decline or end access at any time, and we make no promise about timing, price or format.</li>
+        </ul>
+        <h3>How to ask</h3>
+        <p>Use the contact form and tell us who you are, what you want to use the data for, and roughly which products or species you need. We will reply when we can.</p>
+        <p><a href="#/contact?topic=Database%20access" style={{ color: "#0b6fa4", fontWeight: 600 }}>Request access</a></p>
+      </>
+    ),
+  },
   privacy: {
     title: "Privacy policy",
     body: () => (
@@ -131,7 +160,11 @@ const PAGES = {
 const TOPICS = ["General", "Database access", "Billing or refund", "Data removal", "Report a problem"];
 
 function ContactForm({ api }) {
-  const [topic, setTopic] = React.useState("General");
+  const [topic, setTopic] = React.useState(() => {
+    const m = /[?&]topic=([^&]+)/.exec(window.location.hash || "");
+    const t = m ? decodeURIComponent(m[1]) : "";
+    return TOPICS.includes(t) ? t : "General";
+  });
   const [email, setEmail] = React.useState("");
   const [message, setMessage] = React.useState("");
   const [website, setWebsite] = React.useState("");
@@ -182,7 +215,7 @@ function ContactForm({ api }) {
 }
 
 export function pageFromHash(hash) {
-  const key = (hash || "").replace(/^#\/?/, "");
+  const key = (hash || "").replace(/^#\/?/, "").split("?")[0];
   return PAGES[key] ? key : null;
 }
 
@@ -191,7 +224,7 @@ export function FooterLinks({ onHow }) {
   return (
     <span>
       {onHow && <><button onClick={onHow} style={{ ...a, background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" }}>How it works</button> · </>}
-      <a href="#/how-we-rate" style={a}>How we rate</a> · <a href="#/about" style={a}>About</a> · <a href="#/privacy" style={a}>Privacy</a> · <a href="#/terms" style={a}>Terms</a> · <a href="#/contact" style={a}>Contact</a>
+      <a href="#/how-we-rate" style={a}>How we rate</a> · <a href="#/about" style={a}>About</a> · <a href="#/data" style={a}>Data</a> · <a href="#/privacy" style={a}>Privacy</a> · <a href="#/terms" style={a}>Terms</a> · <a href="#/contact" style={a}>Contact</a>
     </span>
   );
 }
