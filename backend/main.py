@@ -423,7 +423,6 @@ SITE_URL = os.getenv("SITE_URL", "https://trawl-two.vercel.app")
 @app.post("/create-checkout-session")
 def create_checkout_session(request: Request):
     session = stripe.checkout.Session.create(
-        payment_method_types=["card"],
         line_items=[{
             "price_data": {
                 "currency": "usd",
